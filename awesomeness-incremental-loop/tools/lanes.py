@@ -197,10 +197,23 @@ def retire(a):
     if a.keep_worktree:
         os.remove(os.path.join(root, state.LANE))
     else:
+        unlink_links(path)
         git(me["parent"], "worktree", "remove", path)
     print(f"RETIRED lane {me['lane']}: its trail and report are in {keep}. Branch {me['branch']} keeps its journal: "
           "copy the status changes of its rows into the parent's journal.")
     return 0
+
+
+def unlink_links(path):
+    """Remove each link (symlink or Windows junction) in a worktree, not its target.
+
+    git worktree remove deletes the files behind a junction (2026-11-28: two shared asset folders lost)."""
+    for top, dirs, files in os.walk(path):
+        for name in dirs + files:
+            p = os.path.join(top, name)
+            if os.path.islink(p) or os.path.isjunction(p):
+                os.rmdir(p) if os.path.isdir(p) else os.unlink(p)
+        dirs[:] = [d for d in dirs if os.path.isdir(os.path.join(top, d))]
 
 
 def changed(repo, base, ref):

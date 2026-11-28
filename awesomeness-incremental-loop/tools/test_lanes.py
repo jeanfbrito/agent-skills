@@ -147,6 +147,22 @@ class LanesTest(unittest.TestCase):
         r = run(STATE + ["arm", "--project", str(self.parent), "--row", "R3 export", "--target", "t", "--check", "c"])
         self.assertEqual(r.returncode, 0, r.stdout)
 
+    def test_retire_keeps_the_files_behind_a_linked_folder(self):
+        # A lane can link a large ignored folder of the parent (2026-11-28: a junction to Content/ lost 2 asset folders)
+        a = self.add("a")
+        shared = self.parent / "assets"
+        shared.mkdir()
+        (shared / "body.uasset").write_text("x")
+        link = a / ".localdev/assets"
+        if os.name == "nt":
+            subprocess.run(["cmd", "/c", "mklink", "/J", str(link), str(shared)], check=True, capture_output=True)
+        else:
+            os.symlink(shared, link, target_is_directory=True)
+        r = run(LANES + ["retire", "--project", str(a)])
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertFalse(a.exists())
+        self.assertTrue((shared / "body.uasset").exists(), "retire deleted files through a link")
+
     def test_retire_refuses_a_lane_that_runs_a_cycle(self):
         a = self.add("a")
         with open(a / ".localdev/awesomeness/trail.jsonl", "a") as fh:
