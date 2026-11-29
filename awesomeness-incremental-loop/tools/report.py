@@ -29,6 +29,14 @@ STATUS_COLORS = {
 }
 
 
+
+def _rel(path, start):
+    """A link from the report folder; a file on another drive (Windows) gets a file URI, as relpath cannot cross drives."""
+    try:
+        return os.path.relpath(path, start)
+    except ValueError:
+        return "file:///" + os.path.abspath(path).replace(os.sep, "/").lstrip("/")
+
 def read_jsonl(path):
     out = []
     if not os.path.isfile(path):
@@ -217,7 +225,7 @@ def build(root, journal, out):
     by_row = defaultdict(lambda: {"captures": [], "metrics": [], "events": [], "critic": []})
     breaks = []
     for run in runs:
-        rel = os.path.relpath(run["dir"], out)
+        rel = _rel(run["dir"], out)
         for c in run["captures"]:
             c = dict(c, run=run["id"], path=os.path.join(rel, c.get("file", "")))
             by_row[c.get("row", "")]["captures"].append(c)
@@ -283,11 +291,11 @@ Generated {esc(data['generated'])} · {len(runs)} runs · {len(critic)} critic r
         imgs = [f for f in e.get("files", []) if re.search(r"\.(png|jpe?g|webp|gif)$", f, re.I)]
         other = [f for f in e.get("files", []) if f not in imgs]
         if other:
-            bits.append(" ".join(f"<a href='{esc(os.path.relpath(f, out))}'>{esc(os.path.basename(f))}</a>" for f in other))
+            bits.append(" ".join(f"<a href='{esc(_rel(f, out))}'>{esc(os.path.basename(f))}</a>" for f in other))
         html_ = " · ".join(bits)
         if imgs:
             html_ += "<div class='thumbs'>" + "".join(
-                f"<figure><a href='{esc(os.path.relpath(f, out))}'><img loading='lazy' src='{esc(os.path.relpath(f, out))}'></a>"
+                f"<figure><a href='{esc(_rel(f, out))}'><img loading='lazy' src='{esc(_rel(f, out))}'></a>"
                 f"<figcaption>{esc(os.path.basename(f))}</figcaption></figure>" for f in imgs) + "</div>"
         return f"<li><span class='meta'>{esc(e.get('t', '')[11:16])}</span> {html_}</li>"
 
