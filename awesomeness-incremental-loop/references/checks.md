@@ -38,8 +38,25 @@ Go up only when the level below cannot answer.
   output that they would see or hear. Trace each boundary so a failure names
   the first broken link. Include a contrast that must not trigger the effect.
   A passing unit or geometry probe is diagnostic evidence, not a live result.
-- **Run only what the change can affect.** One or two focused checks on one
-  variant. Run the wider gates once, at the gate.
+- **Run what the change can affect, judged by behavior.** Choose the tests
+  by the behavior that the change changes, not by the files that include it:
+  - **One feature**: the change touches only the code, data or assets of one
+    feature, such as a new scope. Run the tests of that feature and its drill.
+    An edit to a shared header that only adds what this feature uses stays
+    at this level, even when the include graph reaches many tests.
+  - **Shared gameplay**: the change touches a rule that many features use.
+    Examples are movement, damage, aim, recoil, health, AI decisions and
+    the code that every character runs. Run the tests of each gameplay area
+    that the rule reaches. Use the project's affected-test tool when it has
+    one. Also run one drill or short run of each behavior that changed.
+    Name the areas in the `predict` note.
+  - **Foundation** (build setup, a base class, a data format that every
+    system reads): run the full suite in this cycle, with a time limit.
+
+  Without a foundation change, a work cycle does not run the project's full
+  suite, and the orchestrator does not run it between cycles. The
+  sense-check review runs it when the reviewed cycles need it
+  (`review-prompt.md`, step 2b). Run the other wider gates once, at the gate.
 - **Reuse evidence.** Do not run a check again when nothing that it measures
   changed. Do not capture again a shot whose scene, code and assets did not
   change.

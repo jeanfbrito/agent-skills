@@ -23,6 +23,14 @@ tested and committed, and still be useless.
    (`.localdev/awesomeness/trail.jsonl`): the item, its `why`, the status
    change, the progress, and the commit. Read the commits only when a note is
    not clear.
+2b. **Run the full suite when the cycles need it.** The work cycles run only
+   the checks of their change. Run the project's full suite here once, with
+   a time limit, when the reviewed cycles changed shared gameplay, a base
+   class or a data format. Also run it when the human will play next. Skip
+   it when a full run since then covers it. Skip it when the cycles changed only one feature's own
+   files, data or docs. A failure that a reviewed cycle caused becomes the
+   first next priority (rule 1 of "Picking the item"). Write the result in a
+   `see` note.
 3. **Judge each cycle**: `useful`, `marginal` or `useless`, with one line of
    reason. Ask:
    - Would a user of this project notice the change? A value that nobody can
@@ -70,7 +78,7 @@ tested and committed, and still be useless.
 
 ## Rules
 
-- Do not build, tune or capture in this cycle. The next cycles do the work.
+- Do not tune or capture in this cycle. The next cycles do the work. The only build and run is the full suite of step 2b.
 - A human verdict, a human priority and a `held` row that the human froze
   outrank this review. Do not undo them.
 - Do not write a `Stop doing` line that turns a step of the skill

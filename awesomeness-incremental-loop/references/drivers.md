@@ -63,7 +63,8 @@ Rules:
 - **No hand work in the orchestrator.** Project ledger chores (cards, done
   lists) belong to the cycles. The orchestrator spawns, reads and prints.
 - **Trust the status line.** The subagent did its own self-check. The
-  orchestrator does not run those checks again. It opens the evidence only
+  orchestrator does not run those checks again, and it runs no full suite
+  between cycles: the review cycle runs it when needed. It opens the evidence only
   when a status line has no commit or no evidence, or disagrees with the
   journal. The live report shows the same facts.
 - **Never stop for a stall or a decision.** `NO-PRODUCT` comes after two
