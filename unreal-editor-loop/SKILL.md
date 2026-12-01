@@ -1,6 +1,6 @@
 ---
 name: unreal-editor-loop
-description: Drives an open Unreal Engine editor from Claude Code for any project - types console and py commands through the Unreal MCP Slate inspector, picks Live Coding or a full build, closes, rebuilds and relaunches the editor, waits for the MCP server, starts Play, and reads every result from the editor log. Use for any C++, Python editor script, asset or level change that must be built, run and seen working. Triggered by "build and test it in the editor", "rebuild", "recompile", "live coding", "restart the editor", "run this script in the editor", "start play", "check it in game", "unreal mcp".
+description: Drives an open Unreal Engine editor from Claude Code for any project - types console and py commands through the Unreal MCP Slate inspector, picks Live Coding or a full build, closes, rebuilds and relaunches the editor, waits for the MCP server, starts Play (one `cycle` call does all of it and refuses while a person plays), and reads every result from the editor log. Use for any C++, Python editor script, asset or level change that must be built, run and seen working. Triggered by "build and test it in the editor", "rebuild", "recompile", "live coding", "restart the editor", "run this script in the editor", "start play", "check it in game", "unreal mcp".
 ---
 
 # Unreal editor loop
@@ -58,7 +58,7 @@ before the marker reports `not-submitted` although it runs. Then read the log fo
 again.
 
 The helper is `~/Github/agent-skills/unreal-editor-loop/run_command.py`. It uses the existing local MCP endpoint without changing configuration.
-It requires one editor process. Supply distinct markers per run. It never saves assets or changes CPU settings.
+It requires one editor process. With `--project <uproject>` (`ue.sh` passes it), it counts only that project's editor, not a `-game` run. Supply distinct markers per run. It never saves assets or changes CPU settings.
 Use direct `Type` for `QUIT_EDITOR`, never the runner or a ProgrammaticToolset script.
 It changes Git Bash paths (`/c/...`, `~/...`) in the command to Windows paths.
 It refuses a second command while one runs on the same editor (lock file per port).
@@ -81,7 +81,22 @@ Mocks test state transitions, not keyboard routing. Check the actual PIE capture
 - Live Coding keeps the old value of a changed global or `static const`: rename it, or do a full build.
 - An external build fails while Live Coding is active in the open editor.
 
-Full build:
+One call does the whole loop: `UE cycle [/Game/Map] [--force] [-- '<console command>' ...]` (run it in the
+background). It reads `UE state` first. A change of the activity files in the last 30 s shows that a person can be
+playing: then it stops with exit 3. Wait or ask. Use `--force` only when the Play is yours. Then it closes the editor
+politely. It never kills it: a save dialog that keeps the editor open gives exit 4. A build error gives exit 5 and the
+first error lines. Then it opens the editor on the given map (else the open map), waits for MCP and starts Play.
+At the end it runs each command with `UE console` and prints its log lines.
+Activity files: `UE_ACTIVITY_DIR` (default `Saved/Playtest`), `UE_ACTIVITY_GLOB` (`*.jsonl`), `UE_ACTIVE_SECONDS`.
+An agent's Play writes these files too. Set `UE_ACTIVITY_PATTERN` to a regex for a line that only a person's input
+writes: then only such a line in the last `UE_ACTIVITY_WINDOW` (60) s counts. A file with a `.agent` file next to it
+(`x.agent` for `x.jsonl`) is an agent's run and never counts. Write that file after your own run.
+On Windows the close and `UE running` use only this project's editor, not a `-game` run or the editor of another
+project. On macOS and Linux they match each `UnrealEditor` process.
+`UE command` uses `Scripts/ue_exec.py` of the project (or `UE_EXEC`) when that file exists and the port is 8000.
+The file gets the command as its one argument and prints the log lines. Without it, the runner types into the Cmd box.
+
+Full build by hand:
 1. Type `QUIT_EDITOR`. The MCP call hangs, then fails when the editor closes: expected.
 2. `UE running` must exit 1. If the editor asks to save, ask the user. Never kill it with unsaved work.
 3. `UE build` (10 min timeout). Read `Result: Succeeded`. Fix errors and build again.
@@ -91,9 +106,13 @@ Full build:
 
 ## 3. Play and see it
 
-- Start Play: `py "~/Github/agent-skills/unreal-editor-loop/pie_start.py"` (expand `~` to an absolute path), then
-  `UE wait-log 'Play in editor total start time'`. Stop Play with `pie_stop.py` (same folder). Stop Play before a
-  script changes a Blueprint: a running Play keeps the old values.
+- `UE play [/Game/Map]` starts Play and returns when the log shows `Bringing up level for play took` (120 s limit).
+  It loads the map first when the map is not open, and refuses when the open level has unsaved changes (a script load
+  drops them). `UE stop` ends Play. Stop Play before a script changes a Blueprint: a running Play keeps the old values.
+- `UE console <command>` runs a console command in the Play world (the editor world without Play), like the Cmd box,
+  and prints the log lines that it wrote. Quotes inside the command are lost: put such a command in a `.py` file.
+- `UE state [--json]`: editor running, MCP up, open map (from the log), Play on, and the seconds since the activity
+  files changed. Read it before you close the editor that a person can be using.
 - A script that changes a Blueprint CDO must call `unreal.BlueprintEditorLibrary.compile_blueprint(bp)`, or Play
   keeps the old value. Save assets on purpose and say which ones.
 - Prove a visual change with a picture: a viewport screenshot that you read. The Slate `Screenshot` result is too big for the

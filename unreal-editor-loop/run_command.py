@@ -166,7 +166,15 @@ class Client:
         return value["returnValue"]
 
 
-def editor_pids():
+def editor_pids(project=None):
+    if os.name == "nt" and project:
+        # as editor_pids in ue.sh: this project's editors, not another project's editor, not a headless -game run
+        script = ("(Get-CimInstance Win32_Process -Filter 'Name=''UnrealEditor.exe''' | Where-Object { "
+                  "$c = ([string]$_.CommandLine).Replace('\\','/').ToLower(); "
+                  "$c.Contains($env:UE_RUN_PROJECT) -and -not $c.Contains(' -game') }).ProcessId")
+        output = subprocess.check_output(["powershell.exe", "-NoProfile", "-Command", script], timeout=30,
+                                         env=dict(os.environ, UE_RUN_PROJECT=str(project).replace("\\", "/").lower()))
+        return [int(pid) for pid in output.decode(errors="replace").split()]
     if os.name == "nt":
         output = subprocess.check_output(["tasklist", "/FI", "IMAGENAME eq UnrealEditor.exe", "/FO", "CSV", "/NH"])
         return [int(row[1]) for row in csv.reader(output.decode(errors="replace").splitlines())
@@ -222,6 +230,7 @@ def main():
     parser.add_argument("command")
     parser.add_argument("--log", type=Path, required=True)
     parser.add_argument("--port", type=int, default=8000)
+    parser.add_argument("--project", help="the .uproject path: count only this project's editors (Windows)")
     parser.add_argument("--start-marker", required=True)
     parser.add_argument("--done-marker", required=True)
     parser.add_argument("--start-timeout", type=float, default=8.0)
@@ -232,7 +241,7 @@ def main():
             raise ValueError("Supply an absolute log path and a valid local port.")
         if args.start_timeout <= 0 or args.timeout <= 0:
             raise ValueError("Timeouts must be positive.")
-        pids = editor_pids()
+        pids = editor_pids(args.project)
         if len(pids) != 1:
             raise RuntimeError("Require exactly one running editor process.")
         watch = CommandWatch(args.start_marker, args.done_marker, args.start_timeout, args.timeout)
@@ -246,14 +255,14 @@ def main():
                 print(json.dumps({"status": previous, "reason": "The Type call did not return in time. The editor is "
                                   "busy, maybe with this command. The runner watches the log for the markers."}), flush=True)
             while True:
-                watch.observe(cursor.read(), time.monotonic() - start, pids[0] in editor_pids())
+                watch.observe(cursor.read(), time.monotonic() - start, pids[0] in editor_pids(args.project))
                 if watch.status != previous:
                     print(json.dumps({"status": watch.status, "reason": watch.reason}), flush=True)
                     previous = watch.status
                 if watch.status in ("completed", "failed", "not-submitted"):
                     return 0 if watch.status == "completed" else 1
                 time.sleep(0.2)
-    except (OSError, ValueError, RuntimeError, KeyError) as error:
+    except (OSError, ValueError, RuntimeError, KeyError, subprocess.SubprocessError) as error:
         print(json.dumps({"status": "failed", "reason": str(error),
                           "retry": "Inspect the editor log before another submission."}), flush=True)
         return 1

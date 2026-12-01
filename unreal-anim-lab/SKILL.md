@@ -53,6 +53,11 @@ Do not judge a pose from a normal gameplay screenshot when the question is "is t
 For firing and movement checks, read `~/Github/agent-skills/unreal-anim-lab/references/probe-checks.md`.
 Reuse passing evidence until a relevant edit, contradiction or required independent check justifies another run.
 Do not teleport a simulated pawn for a movement test without a deliberate reset and settle procedure.
+A probe of a player action presses through the real input path: `APlayerController::InputKey` with
+`FInputKeyEventArgs::CreateSimulated`, or a call from `FWorldDelegates::OnWorldPreActorTick` of the game world. Never
+call the action from a timer or a console command. A timer runs after the actors of its frame ticked, and a console
+command runs between two frames, so the action starts one frame off. A timer probe once passed at 0.2 MIL while real
+clicks missed by 8 MIL.
 
 Checks that work for most pose questions:
 
