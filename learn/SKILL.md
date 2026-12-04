@@ -1,6 +1,7 @@
 ---
 name: learn
 description: Captures durable lessons from the current session into project and global lessons.md files, feeds skill-specific lessons back into the owning skill, and spots repeated work that should become a skill. Use on /learn, when the user asks to remember or record a lesson, says a skill missed something or should have fired, or asks whether some work should become a skill. Offer it after a session with repeated corrections, several failed attempts, a non-obvious discovery, or a multi-step procedure worth reusing.
+effort: xhigh
 ---
 
 # /learn — Capture Knowledge
