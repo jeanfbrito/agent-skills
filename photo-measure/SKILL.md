@@ -1,6 +1,6 @@
 ---
 name: photo-measure
-description: Measures real objects in photos in millimetres, with the error of each value, from a size reference in the plane of the feature (its printable marker card, a test print of known geometry, a bank card, an A4 sheet). Use before estimating any size from a photo with no scale, when a part must fit an object known only from photos, or when the user sends photos of a test print on the object and asks what to adjust. Triggered by "measure this from the photo".
+description: Measures real objects in photos in millimetres, with the error of each value, from a size reference in the plane of the feature (its printable marker card, a test print of known geometry, a bank card, an A4 sheet). Use before estimating any size from a photo with no scale, when a part must fit an object known only from photos, when sizes must come from a catalog or web photo, or when the user sends photos of a test print on the object and asks what to adjust. Triggered by "measure this from the photo".
 ---
 
 # Photo measure
@@ -37,6 +37,9 @@ Then send this request. Change the parts in angle brackets.
 
 If a test print of known geometry already sits on the object, the print is
 the reference. Then do not ask for the card.
+
+If nobody can photograph the object again (a catalog or web photo of a
+product the user does not own), no card is possible. Use section 5c.
 
 ## 2. Choose the reference
 
@@ -131,6 +134,28 @@ the 3D point of a feature that 2 photos show. Use it to measure a section of the
 a given height. Procedure, photo requests and pitfalls:
 `~/Github/agent-skills/photo-measure/references/mat-calibration.md`
 (tool: `~/Github/agent-skills/photo-measure/mat_calib.py`).
+
+## 5c. A photo that cannot be taken again (catalog, web)
+
+Use a profile view, not a 3/4 view. Then:
+
+1. **Mask.** A catalog cut-out (`.webp`, `.png`) has an alpha channel. Use it
+   as the outline. Brightness fails there: transparent pixels read as black.
+2. **Level.** Fit a line to an edge that is parallel to the object's axis (a
+   rail, a straight top edge). Remove that slope before you trace or measure.
+   In a rifle catalog photo the gun leaned 0.783°. Leveling moved the butt by about
+   12 mm and raised the outline match from IoU 0.914 to 0.984.
+3. **Two anchors.** Take one scale from a published length of the object.
+   Take a second scale from a feature whose size a standard fixes, for example
+   Picatinny slot centers at 10.01 mm (MIL-STD-1913). Fit many repeats, not two.
+   The difference between the two scales is the error of every size from that
+   photo. On the rifle, the rail gave 903 mm against the published 920 mm,
+   about 2%.
+4. **Cross-check views.** A round part has one diameter. Measure it in two
+   views that you scaled separately. They must agree.
+
+Report each value as estimated, with that error. A standard feature gives a
+scale only in its own plane, the same as a ruler (section 2).
 
 ## 6. Depth error
 

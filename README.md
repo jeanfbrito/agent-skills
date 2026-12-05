@@ -53,7 +53,7 @@ procedure.
 | Skill | What it does | Notes |
 | --- | --- | --- |
 | [disk-cleanup](disk-cleanup/SKILL.md) | Frees disk space on macOS. It measures first and cleans caches that rebuild themselves. It restarts a hung Docker before the prune, and asks before it touches your files. | |
-| [photo-measure](photo-measure/SKILL.md) | Measures objects in photos in millimetres. It makes a printable marker card to ask for, finds the reference points, and checks the fit before it gives lengths and radii. | `photo_measure.py`, `mat_calib.py` (cutting-mat camera calibration and triangulation; run through uv). |
+| [photo-measure](photo-measure/SKILL.md) | Measures objects in photos in millimetres. It makes a printable marker card to ask for, finds the reference points, and checks the fit before it gives lengths and radii. For catalog photos it uses two anchors and states their error. | `photo_measure.py`, `mat_calib.py` (cutting-mat camera calibration and triangulation; run through uv). |
 | [benchmark-checklist](benchmark-checklist/SKILL.md) | Checks a performance number before you report it or act on it. | |
 | [proxmox-lxc-service](proxmox-lxc-service/SKILL.md) | Deploys native LXC services with persistent data, address planning, and recovery checks. Includes read-only inventory and access-policy checks. | Reuses `opnsense` for router changes. Uses `shared/tone.md`. |
 | [searxng-search](searxng-search/SKILL.md) | Searches the web through your self-hosted SearXNG instance and prints numbered results for the agent to read and cite. | `search.py` (stdlib only). Instance URL in `local-config.yml` or `SEARXNG_URL`. |
