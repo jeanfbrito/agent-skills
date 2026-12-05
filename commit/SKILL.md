@@ -69,6 +69,16 @@ Use your judgment. If a test file was added alongside the feature code it tests,
 
 When in doubt, fewer commits is better than too many. Don't split things that naturally belong together just because they're in different directories.
 
+When two concerns change the same file, commit the first concern's version of that file without touching the working tree. `git add -p` cannot do this when the hunks mix. Write the in-between content to a scratch file, then stage it as a blob:
+
+```bash
+blob=$(git hash-object -w <scratch-file>)
+git update-index --cacheinfo 100644,"$blob",<repo-path>
+git diff --cached -- <repo-path>   # check that only the first concern is staged
+```
+
+Check the staged content with the repo's formatter from inside the repo, with the repo path: `git show :<repo-path> | npx prettier --check --stdin-filepath <repo-path>`. A check of the scratch file outside the repo uses another config and can give a false warning.
+
 ### 3. Create commits
 
 Track implementation, commit, push, PR state, comments, thread resolution, and merge permissions separately.
