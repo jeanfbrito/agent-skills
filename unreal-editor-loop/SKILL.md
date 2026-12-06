@@ -119,6 +119,11 @@ Full build by hand:
   context and goes to a file: `py ~/Github/agent-skills/unreal-editor-loop/decode_slate_shot.py <file> <png> [box]`.
   For animation and poses, build or use
   the lab of the `unreal-anim-lab` skill.
+- A black or empty view after a camera move is a scene problem until a measure says otherwise. Read the actor
+  bounds against the expected positions before you blame the viewport. A mirrored terrain tile left the camera
+  over empty ground, and eight camera calls looked like a stuck view. `LevelEditorSubsystem.set_level_viewport_camera_info(location, rotation, key)`
+  moves the active view (measured UE 5.8: 57% of the viewport pixels changed). Aim at an actor that a ground
+  trace finds on the ground. A camera below a one-sided ground also draws black.
 - Background editor ≈ 3 FPS ("Use Less CPU when in Background", log: "max tick rate 3"). Turn it off with
   `ConfigSettingsToolset.SetSectionProperties` (container `Editor`, category `General`, section
   `EditorPerformanceSettings`, `{"bThrottleCPUWhenNotForeground": false}`). It works at once (measured 3 to 59 FPS).
