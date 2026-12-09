@@ -72,12 +72,12 @@ When in doubt, fewer commits is better than too many. Don't split things that na
 When two concerns change the same file, commit the first concern's version of that file without touching the working tree. `git add -p` cannot do this when the hunks mix. Write the in-between content to a scratch file, then stage it as a blob:
 
 ```bash
-blob=$(git hash-object -w <scratch-file>)
-git update-index --cacheinfo 100644,"$blob",<repo-path>
-git diff --cached -- <repo-path>   # check that only the first concern is staged
+git hash-object -w <scratch-file>                            # prints the blob SHA
+git update-index --cacheinfo 100644,<blob-sha>,<repo-path>   # paste the SHA from the line above
+git diff --cached -- <repo-path>                             # check that only the first concern is staged
 ```
 
-Check the staged content with the repo's formatter from inside the repo, with the repo path: `git show :<repo-path> | npx prettier --check --stdin-filepath <repo-path>`. A check of the scratch file outside the repo uses another config and can give a false warning.
+Run each command alone. A session in a worktree refuses a compound git command, such as `$(git hash-object …)`, `cd <dir> && git …` or `git …; …`.
 
 ### 3. Create commits
 
@@ -94,6 +94,8 @@ Keep this authorization specific to the current task, not future work.
 For a stack, follow `~/Github/agent-skills/commit/references/stack-verification.md` before reporting completion.
 
 Before the first commit in a repo, turn on the commit hooks the repo ships. If `.githooks/` exists and `git config core.hooksPath` prints nothing, run the setup that `AGENTS.md` or the README gives (usually `git config core.hooksPath .githooks`). Then a failing `commit-msg` hook stops the commit. A lint that only prints a count does not stop it. Do not bypass a hook with `--no-verify` unless the user asks.
+
+Before each commit, run the repository's own format check on the staged files. A linter does not check layout: on Rocket.Chat PR #43785, oxlint passed and CI failed on `yarn format:check` (oxfmt). Use the `format:check` script in `package.json` when it exists, else the formatter that the repo configures (prettier, oxfmt). For a blob staged from a scratch file, check the staged content inside the repo with its repo path: `git show :<repo-path> | npx prettier --check --stdin-filepath <repo-path>`. A check of the scratch file outside the repo uses another config and can give a false warning. If the check fails, format the file, stage it again, and check again. The `format-check-advisor` hook of the agentic workflow framework reports the same problem before a commit or push, if you installed that framework.
 
 Existing commit authorization includes normal staging within its scope. Do not request separate staging approval.
 For a sealed task delta, stage only that concern in the publication tree under that authorization.
