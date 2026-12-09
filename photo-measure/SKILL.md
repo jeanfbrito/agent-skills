@@ -1,6 +1,6 @@
 ---
 name: photo-measure
-description: Measures real objects in photos in millimetres, with the error of each value, from a size reference in the plane of the feature (its printable marker card, a test print of known geometry, a bank card, an A4 sheet). Use before estimating any size from a photo with no scale, when a part must fit an object known only from photos, when sizes must come from a catalog or web photo, or when the user sends photos of a test print on the object and asks what to adjust. Triggered by "measure this from the photo".
+description: Measures real objects in photos in millimetres, with the error of each value, from a size reference in the plane of the feature (its printable marker card, a test print of known geometry, a bank card, an A4 sheet). Use before estimating any size from a photo with no scale, when a part must fit an object known only from photos, when sizes must come from a catalog or web photo, when furniture or device positions must come from a room photo, or when the user sends photos of a test print on the object and asks what to adjust. Triggered by "measure this from the photo".
 ---
 
 # Photo measure
@@ -37,6 +37,9 @@ Then send this request. Change the parts in angle brackets.
 
 If a test print of known geometry already sits on the object, the print is
 the reference. Then do not ask for the card.
+
+For room-scale work (where furniture or devices stand), the building is the
+reference: use section 5d, and do not ask for a card.
 
 If nobody can photograph the object again (a catalog or web photo of a
 product the user does not own), no card is possible. Use section 5c.
@@ -169,6 +172,12 @@ Use a profile view, not a 3/4 view. Then:
 
 Report each value as estimated, with that error. A standard feature gives a
 scale only in its own plane, the same as a ruler (section 2).
+
+## 5d. A room photo (furniture layout, no card)
+
+The plan's room widths, doors, windows and the floor-tile grid are the
+reference. Plan heights are unknowns to fit. Procedure, cross-checks and
+pitfalls: `~/Github/agent-skills/photo-measure/references/room-photo.md`.
 
 ## 6. Depth error
 
