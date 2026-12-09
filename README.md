@@ -12,7 +12,7 @@ procedure.
 | Skill | What it does | Notes |
 | --- | --- | --- |
 | [commit](commit/SKILL.md) | Groups changes by concern and checks the exact staged delta. Handles stale captures and Windows review output without weakening byte checks. | Uses `shared/tone.md` for PR drafts. |
-| [pr-description](pr-description/SKILL.md) | Drafts PR text from exact heads and separates local, CI, and missing proof. Checks batch workflow fanout before authorized publication waves. | Draft-first. Uses `shared/tone.md`. `check-links.sh` checks every URL. |
+| [pr-description](pr-description/SKILL.md) | Drafts PR text from exact heads and separates local, CI, and missing proof. Checks batch workflow fanout before authorized publication waves. | Draft-first. Uses `shared/tone.md`. `check-links.sh` checks every URL. `overlap.sh` lists open PRs that change the same files. |
 | [babysit](babysit/SKILL.md) | Fixes open PRs until checks pass, reviews threads sequentially, or makes authorized finite corrections while PRs stay closed. | Own worktree for fixes. Verified resolutions and supported declines. Comments are draft-first. Optional `local-config.yml`. |
 | [pr-triage](pr-triage/SKILL.md) | Weekly triage of the repo's open PRs: what blocks your own PRs, review drafts for third-party PRs, duplicate checks for bot PRs. | Draft-first. Keeps head SHAs in `local-state.json`. |
 | [branch-triage](branch-triage/SKILL.md) | Sorts a remote's branches into merged and open, and deletes merged ones after you confirm the list. | |

@@ -29,6 +29,10 @@ Do not draft from memory of the session alone.
   Jira ticket is often a copy of a GitHub issue or a review comment on
   another PR. The Jira text stays internal, but the GitHub links in it are
   public and go in the body (see §3, Related).
+- **Overlapping PRs:** run `~/Github/agent-skills/pr-description/overlap.sh
+  <base> [-R owner/repo]` in the checkout. It ranks the open PRs by the share
+  of their files that this branch also changes. Near 100% is a duplicate or a
+  conflict: tell the user before the draft, and name it in Related.
 - **Evidence:** test, lint, type-check and build output from this session,
   with the actual counts. Also every live or manual check, its platform and
   what it showed, and what was not run.
