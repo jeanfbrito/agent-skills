@@ -71,11 +71,17 @@ def collect(cfg):
 
     def go(item):
         name, cmd = item
-        res = subprocess.run(cmd, capture_output=True, text=True, cwd=SKILL_DIR, timeout=600)
+        try:  # one collector that hangs or prints no JSON is FAILED; the other three still give a plan
+            res = subprocess.run(cmd, capture_output=True, text=True, cwd=SKILL_DIR, timeout=600)
+        except subprocess.TimeoutExpired:
+            return name, None, "no answer in 600 s"
         (run_dir / f"{name}.json").write_text(res.stdout)
         if res.returncode != 0 or not res.stdout.strip():
             return name, None, (res.stderr.strip().splitlines() or ["no output"])[-1][:300]
-        return name, json.loads(res.stdout), None
+        try:
+            return name, json.loads(res.stdout), None
+        except ValueError:
+            return name, None, f"output is not JSON (see {name}.json in the run dir)"
 
     with ThreadPoolExecutor(max_workers=4) as pool:
         results = list(pool.map(go, jobs.items()))
