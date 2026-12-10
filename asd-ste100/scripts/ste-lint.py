@@ -12,12 +12,15 @@ Usage:
     ste-lint.py --disable passive-voice,present-perfect FILE
     ste-lint.py --allow notify,submit FILE   # project terms the plain-word check skips
     ste-lint.py --selftest
+    ste-lint.py --help                 # an unknown option is an error (exit 2)
 
 Exit 1 when hard ("advisory-free") violations exceed the baseline (default 0).
 Advisory findings (passive voice, compound tenses, plain-word suggestions)
 never fail the run. plain-word reads references/plain-words.tsv (public-domain
 US plain-language list) and skips references/software-terms.txt.
 """
+import contextlib
+import io
 import json
 import os
 import re
@@ -630,10 +633,18 @@ def selftest():
     # per-file labels
     findings, _ = lint("a; b", filename="x.md")
     assert findings[0]["file"] == "x.md"
+    # options: --help ends at once, an unknown option is an error
+    with contextlib.redirect_stdout(io.StringIO()) as out, contextlib.redirect_stderr(io.StringIO()):
+        assert main(["--help"]) == 0 and "Usage:" in out.getvalue()
+        assert main(["--no-such-option"]) == 2
+        assert main(["--json", os.devnull]) == 0
     print("selftest OK")
 
 
 def main(argv):
+    if "-h" in argv or "--help" in argv:
+        print(__doc__.strip())
+        return 0
     if "--selftest" in argv:
         selftest()
         return 0
@@ -654,7 +665,14 @@ def main(argv):
         elif a == "--allow":
             i += 1
             allow = argv[i].split(",")
-        elif not a.startswith("--"):
+        elif a == "--json":
+            pass
+        elif a.startswith("-") and a != "-":
+            # An ignored option made the linter read stdin. With no input
+            # there, the command did not end.
+            print(f"ste-lint.py: unknown option {a} (see --help)", file=sys.stderr)
+            return 2
+        else:
             paths.append(a)
         i += 1
 
