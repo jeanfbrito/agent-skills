@@ -53,8 +53,11 @@ while IFS=$'\t' read -r ref date author subject; do
   group=OPEN
   if [ "$ahead" = 0 ]; then
     group=MERGED
-  elif ! git cherry "$base_ref" "$remote/$ref" | grep -q '^+'; then
-    group=MERGED   # every patch is in the base (a squash or a rebase merge)
+  else
+    # Read all of the output first. `git cherry | grep -q` under pipefail fails when grep closes
+    # the pipe early, and a branch 400 commits ahead was then read as merged.
+    unmerged=$(git cherry "$base_ref" "$remote/$ref")
+    [[ $unmerged == *"+ "* ]] || group=MERGED   # every patch is in the base (a squash or a rebase merge)
   fi
   printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$group" "$b" "$ahead" "$behind" "$date" "$author" "$subject"
   if [ "$group" = MERGED ] && ! kept "$b"; then
