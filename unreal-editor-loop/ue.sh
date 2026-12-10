@@ -273,10 +273,17 @@ case "${1:-}" in
       exit 3
     fi
     if $RUNNING; then
-      # a polite close: the editor can stop on a save dialog, and then this script never kills it
-      if [ "$PLATFORM" = Win64 ]; then for pid in $(editor_pids); do taskkill //PID "$pid" >/dev/null 2>&1; done
-      else pkill -x UnrealEditor; fi
-      for ((t = 0; t < 90; t += 3)); do editor_running >/dev/null || break; sleep 3; done
+      # QUIT_EDITOR first: a WM_CLOSE (taskkill) left the editor open for 90 s twice in a row, while QUIT_EDITOR closed
+      # the same editor at once (2026-12-08)
+      t=0
+      if $MCP; then "$0" command QUIT_EDITOR "Cmd: QUIT_EDITOR" "Engine exit requested" 15 >/dev/null 2>&1
+        for ((; t < 60; t += 3)); do editor_running >/dev/null || break; sleep 3; done; fi
+      if editor_running >/dev/null; then
+        # a polite close: the editor can stop on a save dialog, and then this script never kills it
+        if [ "$PLATFORM" = Win64 ]; then for pid in $(editor_pids); do taskkill //PID "$pid" >/dev/null 2>&1; done
+        else pkill -x UnrealEditor; fi
+        for ((t = 0; t < 90; t += 3)); do editor_running >/dev/null || break; sleep 3; done
+      fi
       if editor_running >/dev/null; then echo "the editor did not close in 90 s (a save dialog?). Nothing was killed"; exit 4; fi
       echo "editor closed after ${t}s"
     fi
