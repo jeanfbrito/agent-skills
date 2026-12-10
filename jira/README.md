@@ -1,33 +1,17 @@
-# Jira CLI Skill — Claude Code + Hermes
-
-Two versions of the same skill:
-
-| Directory | For | Setup |
-|-----------|-----|-------|
-| `./` (root files) | Claude Code (macOS) | Keychain + Homebrew |
-| `hermes/` | Hermes (Linux) | Binary download + `local-config.yml` |
+# Jira CLI Skill — Claude Code
 
 ## Files
 
 | File | Purpose |
 |------|---------|
-| `SKILL.md` | Skill definition (Claude Code version) |
+| `SKILL.md` | Skill definition |
 | `setup.sh` | Installer for jira-cli (macOS — Homebrew + Keychain) |
 | `jira-env.sh` | Env helper (macOS — reads from Keychain) |
-| `hermes/SKILL.md` | Skill definition (Hermes version) |
-| `hermes/setup.sh` | Installer for jira-cli (Linux — binary download) |
-| `hermes/jira-env.sh` | Env helper (Linux — reads from `local-config.yml`) |
-| `hermes/local-config.yml.example` | Template for manual Hermes config |
-| `hermes/scripts/` | Support scripts |
+| `jira-mine` | My tickets across all projects, priority projects first |
+| `jira-link-pr` | Links a PR to its ticket and moves the ticket to In Progress |
 
-## Hermes install
-
-```bash
-# One-shot interactive
-~/.hermes-icarus/skills/atlassian/jira/setup.sh
-```
-
-See `hermes/README.md` for full instructions.
+The Linux (Hermes) variant was removed on 2026-12-10. Git history has it:
+`git log -- jira/hermes`.
 
 ## Claude Code (macOS) install
 

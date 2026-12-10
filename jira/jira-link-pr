@@ -31,12 +31,14 @@ done
 [[ "$key" =~ ^[A-Z][A-Z0-9]+-[0-9]+$ ]] || { echo "not an issue key: $key" >&2; exit 2; }
 
 site="$(read_local_config site)"
+# A value with no scheme makes curl use plain http, and the token then goes out unencrypted.
+[[ "$site" == https://* ]] || site="https://${site#http://}"
 auth="$ATLASSIAN_EMAIL:$JIRA_API_TOKEN"
 api() { curl -sS -u "$auth" -H "Content-Type: application/json" "$@"; }
 
 # 1. PR title
-read -r url title < <(gh pr view "$pr" "${repo_args[@]}" --json url,title -q '.url + " " + .title')
-branch="$(gh pr view "$pr" "${repo_args[@]}" --json headRefName -q .headRefName)"
+read -r url title < <(gh pr view "$pr" ${repo_args[@]+"${repo_args[@]}"} --json url,title -q '.url + " " + .title')
+branch="$(gh pr view "$pr" ${repo_args[@]+"${repo_args[@]}"} --json headRefName -q .headRefName)"
 if [[ "$url" == https://github.com/RocketChat/Rocket.Chat/pull/* ]]; then
   edit_title=0
 fi
@@ -45,7 +47,7 @@ if [[ "$title" == *"$key"* || "$branch" == *"$key"* ]]; then
 elif [[ "$edit_title" == 0 ]]; then
   echo "PR title unchanged (--no-title or core repo); the Development panel may not list it"
 else
-  gh pr edit "$pr" "${repo_args[@]}" --title "$title ($key)" >/dev/null
+  gh pr edit "$pr" ${repo_args[@]+"${repo_args[@]}"} --title "$title ($key)" >/dev/null
   echo "PR title -> $title ($key)"
 fi
 

@@ -28,13 +28,6 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
-# Auto-load .env at the repo root if present (recovery seed for re-bootstrap).
-ENV_FILE="$SCRIPT_DIR/../../.env"
-if [[ -f "$ENV_FILE" ]]; then
-  echo "==> Loading $ENV_FILE"
-  set -a; source "$ENV_FILE"; set +a
-fi
-
 prompt_if_missing() {
   local var="$1"
   local prompt_text="$2"
@@ -45,7 +38,7 @@ prompt_if_missing() {
     else
       read -r -p "$prompt_text: " value
     fi
-    declare -g "$var=$value"
+    printf -v "$var" '%s' "$value"   # not declare -g: the stock macOS bash is 3.2
   fi
 }
 
@@ -54,7 +47,7 @@ prompt_optional() {
   local prompt_text="$2"
   if [[ -z "${!var:-}" ]]; then
     read -r -p "$prompt_text (optional, press Enter to skip): " value
-    declare -g "$var=$value"
+    printf -v "$var" '%s' "$value"   # not declare -g: the stock macOS bash is 3.2
   fi
 }
 
@@ -69,6 +62,11 @@ for v in ATLASSIAN_API_TOKEN ATLASSIAN_EMAIL ATLASSIAN_SITE; do
     exit 1
   fi
 done
+# Keep the host only here. jira-cli gets https://<host>, and local-config.yml gets the full URL,
+# because jira-link-pr and good-morning build their requests from it.
+ATLASSIAN_SITE="${ATLASSIAN_SITE#http://}"
+ATLASSIAN_SITE="${ATLASSIAN_SITE#https://}"
+ATLASSIAN_SITE="${ATLASSIAN_SITE%/}"
 
 echo ""
 echo "=== Workflow defaults (used by the skill, written to a local-only file) ==="
@@ -142,7 +140,7 @@ LOCAL_CONFIG="$SCRIPT_DIR/local-config.yml"
   echo ""
   echo "atlassian:"
   echo "  email: \"${ATLASSIAN_EMAIL}\""
-  echo "  site: \"${ATLASSIAN_SITE}\""
+  echo "  site: \"https://${ATLASSIAN_SITE}\""
   echo "  keychain_service: \"${KEYCHAIN_SERVICE}\""
   echo "  keychain_account: \"${KEYCHAIN_ACCOUNT}\""
   echo ""
