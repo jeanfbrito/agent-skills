@@ -183,7 +183,8 @@ Before finishing, verify:
 - [ ] done.md entry appended (if the project uses the ledger)
 - [ ] Tone check passed per `shared/tone.md`: grep ran, every hit reviewed,
       no customer names, no external tracker IDs, no invented numbers
-- [ ] Every URL resolves (`~/Github/agent-skills/postmortem/check-links.sh <doc>`)
+- [ ] Every URL resolves (`~/Github/agent-skills/postmortem/check-links.sh <doc>`;
+      open each `REPO-ONLY` and `AUTH` link by hand, because the script does not check those)
       and every claim about a tool or hook matches what it did in the session
       record, not what it is designed to do
 - [ ] Distribution drafts offered; nothing was sent without explicit approval
