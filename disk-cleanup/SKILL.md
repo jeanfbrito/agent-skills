@@ -40,8 +40,13 @@ Use these steps. Do not search old transcripts for the method.
    `pnpm store prune`. Then delete the contents of `~/Library/Caches/*` and
    `~/Library/Developer/Xcode/DerivedData/*`. Delete `~/.cache/*`, but keep
    `huggingface`, `torch`, `whisper` and other model caches. Also delete the
-   Electron, Playwright and Puppeteer download caches. Delete `node_modules`
-   in worktrees older than 14 days.
+   Electron, Playwright and Puppeteer download caches. Delete `node_modules`,
+   `app/` and `dist/` in worktrees older than 14 days.
+   `shared/worktree-deps.sh` gives a worktree its `node_modules` again in about 1 s.
+   When the shell sets `YARN_ENABLE_GLOBAL_CACHE=true`, delete each checkout's
+   `.yarn/cache`. Yarn does not read it then. On 2026-12-10 these folders held
+   19 GB in 95 Rocket.Chat.Electron checkouts. `du` counts each APFS clone at
+   full size, so a cloned `node_modules` looks large and frees almost nothing.
 3. **Agent data (no ask).** Delete `~/.codex/sessions` and `~/.grok/sessions`
    files older than 30 days. Delete `~/.codex/.tmp/marketplaces/.staging/*`
    entries older than 1 day (in one run this held 30 GB of copies).
