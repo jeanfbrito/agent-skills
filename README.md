@@ -105,6 +105,13 @@ procedure.
   commits that only an embargoed branch has, and embargoed strings in commit
   messages. With `text <file>`, it checks a PR body or a post. The rules live
   in a private file outside the repos (`~/.config/embargo/denylist`).
+- [`shared/worktree-deps.sh`](shared/worktree-deps.sh) gives a new worktree
+  APFS clones of installed `node_modules` (macOS). As a git `post-checkout`
+  hook, it runs on `git worktree add`. It clones from a checkout installed
+  from the same `yarn.lock`, else from the newest install. A clone takes
+  about 1 s and almost no disk. Run it with no arguments to give an existing
+  worktree its dependencies again. Install the hook in a repo:
+  `printf '#!/bin/sh\nexec "$HOME/Github/agent-skills/shared/worktree-deps.sh" "$@"\n' > .git/hooks/post-checkout && chmod +x .git/hooks/post-checkout`.
 
 ## Install
 
