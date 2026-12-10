@@ -112,11 +112,11 @@ snapshot() {
     ($v.statusCheckRollup // []) as $checks |
     ($checks | map(select(
         (.__typename == "CheckRun"      and .status != "COMPLETED") or
-        (.__typename == "StatusContext" and .state == "PENDING")))) as $pending |
+        (.__typename == "StatusContext" and (.state | IN("PENDING","EXPECTED")))))) as $pending |
     ($checks | map(select(
         (.__typename == "CheckRun"      and .status == "COMPLETED"
            and (.conclusion | IN("SUCCESS","SKIPPED","NEUTRAL") | not)) or
-        (.__typename == "StatusContext" and (.state | IN("SUCCESS","PENDING") | not))))) as $failed |
+        (.__typename == "StatusContext" and (.state | IN("SUCCESS","PENDING","EXPECTED") | not))))) as $failed |
     # CodeRabbit posts a commit status on the head commit: "pending: Review in
     # progress", then "success: Review completed" (or success on a skipped review).
     # While that status is pending, $pending already holds green back. A configured
