@@ -59,7 +59,9 @@ running_pid() {
   local pid
   [ -f "$PIDFILE" ] || return 1
   pid="$(cat "$PIDFILE" 2>/dev/null)"
-  [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null && { echo "$pid"; return 0; }
+  # The pid file survives a crash or a reboot, and the pid can then belong to another program.
+  [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null && ps -o command= -p "$pid" 2>/dev/null | grep -q 'drive\.sh' &&
+    { echo "$pid"; return 0; }
   return 1
 }
 

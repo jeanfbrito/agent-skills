@@ -364,5 +364,17 @@ class StallHoldTest(unittest.TestCase):
         self.assertTrue((self.root / "lock").exists())
 
 
+class LockFileTest(unittest.TestCase):
+    def test_a_lock_that_another_session_made_in_the_meantime_stays(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "lock")
+            self.assertTrue(state.write_lock(path, {"token": "a"}, new=True))
+            self.assertFalse(state.write_lock(path, {"token": "b"}, new=True))
+            self.assertEqual(json.load(open(path))["token"], "a")
+            self.assertTrue(state.write_lock(path, {"token": "c"}))  # a takeover, or the heartbeat of a note
+            self.assertEqual(json.load(open(path))["token"], "c")
+            self.assertEqual(os.listdir(tmp), ["lock"])
+
+
 if __name__ == "__main__":
     unittest.main()

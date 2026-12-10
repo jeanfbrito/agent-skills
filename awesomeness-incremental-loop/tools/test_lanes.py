@@ -45,7 +45,8 @@ class LanesTest(unittest.TestCase):
         self.addCleanup(self.tmp.cleanup)
         env = mock.patch.dict(os.environ, {"AWESOMENESS_GITNEXUS": write_fake_gitnexus(self.tmp.name),
                                            "FAKE_GITNEXUS_LOG": os.path.join(self.tmp.name, "calls.log"),
-                                           "GITNEXUS_SCOPE_DIR": os.path.join(self.tmp.name, "scope")})
+                                           "GITNEXUS_SCOPE_DIR": os.path.join(self.tmp.name, "scope"),
+                                           "AWESOME_DISK_MIN_GB": "0"})  # the free space of this machine is not under test
         env.start()  # no test indexes a real checkout or adds it to the GitNexus registry
         self.addCleanup(env.stop)
         self.parent = Path(os.path.realpath(self.tmp.name)) / "app"
@@ -162,6 +163,17 @@ class LanesTest(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertFalse(a.exists())
         self.assertTrue((shared / "body.uasset").exists(), "retire deleted files through a link")
+
+    @unittest.skipIf(os.name == "nt", "a symlink needs a privilege on Windows")
+    def test_retire_keeps_a_link_that_git_tracks(self):
+        # A tracked link that retire removed made the worktree dirty, and git then refused to remove it.
+        os.symlink("a.txt", self.parent / "alias.txt")
+        git(self.parent, "add", "alias.txt")
+        git(self.parent, "commit", "-qm", "a tracked link")
+        a = self.add("a")
+        r = run(LANES + ["retire", "--project", str(a)])
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertFalse(a.exists())
 
     def test_retire_refuses_a_lane_that_runs_a_cycle(self):
         a = self.add("a")

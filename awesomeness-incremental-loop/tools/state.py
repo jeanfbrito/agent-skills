@@ -61,7 +61,8 @@ LOAD_MAX = 10  # 1-minute load at or above which a timing row also needs a load-
 LOG_ROW_MAX = 300
 LOG_ROWS_MAX = 30
 JOURNAL_MAX = 40_000
-DISK_MIN_GB = 15  # below this, builds and captures fail with ENOSPC in the middle of a cycle
+# below this, builds and captures fail with ENOSPC in the middle of a cycle (the tests set 0: not the real disk)
+DISK_MIN_GB = int(os.environ.get("AWESOME_DISK_MIN_GB", 15))
 DISK_CLEAR_GB = 5  # a low-disk episode ends when the free space is this far above DISK_MIN_GB
 DISK_PASS_MIN = 30  # minutes that the cycle which claimed the cache pass has for it
 DISK_EPISODE_H = 24  # one cache pass for each low-disk episode, and at most one in this many hours
@@ -1457,7 +1458,7 @@ def note(a):
         try:
             held = json.load(open(lock_path))
             held["started"] = time.time()
-            json.dump(held, open(lock_path, "w"))
+            write_lock(lock_path, held)
         except (OSError, ValueError):
             pass
     try:
@@ -1623,6 +1624,30 @@ def arm(a):
     return 0
 
 
+def write_lock(path, held, new=False):
+    """Put the complete lock file in place in one step, so that no reader finds it empty (an empty lock reads as stale).
+    new: the caller saw no lock. False when another session made one in the meantime."""
+    tmp = f"{path}.{os.getpid()}.tmp"
+    with open(tmp, "w") as fh:
+        json.dump(held, fh)
+    try:
+        if new:
+            try:
+                os.link(tmp, path)  # fails when the file exists, where os.replace takes it over
+            except FileExistsError:
+                raise
+            except OSError:  # a filesystem with no hard links (FAT, exFAT)
+                with open(path, "x") as fh:
+                    json.dump(held, fh)
+            os.remove(tmp)
+        else:
+            os.replace(tmp, path)
+    except FileExistsError:
+        os.remove(tmp)
+        return False
+    return True
+
+
 def lock(a):
     root = os.path.join(a.project, a.root)
     os.makedirs(root, exist_ok=True)
@@ -1639,7 +1664,8 @@ def lock(a):
     now = time.time()
     me = agent_pid()
     why = ""
-    if os.path.exists(path):
+    existed = os.path.exists(path)
+    if existed:
         try:
             held = json.load(open(path))
         except (OSError, ValueError):
@@ -1666,8 +1692,9 @@ def lock(a):
               "or write '- GitNexus: none (<reason>)' in the journal Setup.")
         return 2
     token = os.urandom(4).hex()
-    with open(path, "w") as fh:
-        json.dump({"owner": a.owner, "token": token, "started": now, "agent_pid": me}, fh)
+    if not write_lock(path, {"owner": a.owner, "token": token, "started": now, "agent_pid": me}, new=not existed):
+        print("BUSY: another agent session took the cycle lock at the same moment. This run does nothing.")
+        return 3
     claim_disk_pass(a.project, root, oc[0] if oc else max((e.get("cycle", 0) for e in trail), default=0) + 1)
     print(f"LOCKED token={token} (owner {a.owner}, agent pid {me}){why}. Unlock with: unlock --token {token}")
     line = "" if optout else index_now(a.project, root)

@@ -204,15 +204,21 @@ def retire(a):
     return 0
 
 
+is_junction = getattr(os.path, "isjunction", lambda p: False)  # Python 3.12; before it, only symlinks are found
+
+
 def unlink_links(path):
     """Remove each link (symlink or Windows junction) in a worktree, not its target.
 
     git worktree remove deletes the files behind a junction (2026-11-28: two shared asset folders lost)."""
+    # A link that git tracks stays: without it the worktree is dirty, and git worktree remove refuses.
+    tracked = {os.path.normpath(os.path.join(path, f)) for f in git(path, "ls-files", "-z").stdout.split("\0") if f}
     for top, dirs, files in os.walk(path):
         for name in dirs + files:
             p = os.path.join(top, name)
-            if os.path.islink(p) or os.path.isjunction(p):
-                os.rmdir(p) if os.path.isdir(p) else os.unlink(p)
+            if (os.path.islink(p) or is_junction(p)) and p not in tracked:
+                # a Windows junction or folder link goes with rmdir; a POSIX link to a folder only with unlink
+                os.rmdir(p) if os.name == "nt" and os.path.isdir(p) else os.unlink(p)
         dirs[:] = [d for d in dirs if os.path.isdir(os.path.join(top, d))]
 
 
