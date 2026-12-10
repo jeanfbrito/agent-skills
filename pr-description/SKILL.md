@@ -192,7 +192,7 @@ Repo and house rules:
    mechanical checks in `shared/tone.md` §5 (the tone grep and the STE linter)
    on the body file. Then run
    `~/Github/agent-skills/shared/embargo-guard.sh text <body file>`. Exit 1
-   means the body names embargoed work: remove it before you show the draft.
+   means embargoed work (remove it before you show the draft) or a file that the guard cannot read.
 3. Show the user the exact title and body, and wait for explicit approval.
    Never post first and offer to adjust later.
 4. Recheck the approved head, base, and scope before publication. Stop if they changed.

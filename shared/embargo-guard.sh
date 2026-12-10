@@ -16,7 +16,8 @@ set -u
 LIST=${EMBARGO_DENYLIST:-$HOME/.config/embargo/denylist}
 [ -f "$LIST" ] || exit 0
 
-rules() { awk -v k="$1" '$1 == k { $1 = ""; sub(/^ /, ""); print }' "$LIST"; }
+# Cut only the keyword: `$1 = ""` makes awk rebuild the line, and a rule with two spaces became one space.
+rules() { awk -v k="$1" '$1 == k { sub(/^[ \t]*[^ \t]+[ \t]+/, ""); sub(/[ \t]+$/, ""); print }' "$LIST"; }
 fail=0
 block() { echo "embargo-guard: BLOCKED: $*" >&2; fail=1; }
 
@@ -32,7 +33,12 @@ check_text() { # $1 label, stdin text
 case "${1:-}" in
 text)
   shift
-  for f in "$@"; do check_text "$f" < "$f"; done
+  [ $# -gt 0 ] || { echo "embargo-guard: text needs one or more files" >&2; exit 2; }
+  for f in "$@"; do
+    # A check that cannot run is a block: a wrong path must not read as a pass.
+    [ -f "$f" ] && [ -r "$f" ] || { block "cannot read $f"; continue; }
+    check_text "$f" < "$f"
+  done
   ;;
 pre-push)
   [ "${EMBARGO_OK:-}" = 1 ] && { echo "embargo-guard: override EMBARGO_OK=1" >&2; exit 0; }
