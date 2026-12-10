@@ -58,15 +58,30 @@ recent_session() {
 		[ $(( now - m )) -le 604800 ] && [ "$m" -gt "$newest" ] && newest=$m
 	done
 	# Sessions started elsewhere (main checkout) that mention the path.
-	if [ -d "$projects/$main_slug" ]; then
-		while IFS= read -r f; do
-			m=$(stat -f %m "$f" 2>/dev/null || stat -c %Y "$f" 2>/dev/null) || continue
-			[ "$m" -gt "$newest" ] && newest=$m
-		done < <(find "$projects/$main_slug" -maxdepth 3 -name '*.jsonl' -mtime -7 \
-			-exec grep -lF -e "$wt/" -e "$wt\"" {} + 2>/dev/null)
-	fi
+	m=$(awk -F'\t' -v p="$wt" '$2 == p && $1 > n { n = $1 } END { print n + 0 }' "$mentions")
+	[ "$m" -gt "$newest" ] && newest=$m
 	[ "$newest" -gt 0 ] && echo "$newest"
 }
+
+# One pass over the main checkout's recent session logs: "mtime<TAB>worktree"
+# for each worktree path a log mentions. Grepping the logs once per worktree
+# took about 10 minutes for 130 worktrees and 1.3 GB of logs.
+# macOS grep -F with 260 patterns took 30 s on one 8.8 MB log; rg took under 1 s.
+find_paths() {
+	if command -v rg >/dev/null 2>&1; then rg -oNF --no-filename -f "$patterns" "$1"
+	else LC_ALL=C command grep -ohF -f "$patterns" "$1"; fi
+}
+mentions=$(mktemp)
+patterns=$(mktemp)
+trap 'rm -f "$prs" "$mentions" "$patterns"' EXIT
+git worktree list --porcelain | sed -n 's/^worktree //p' | awk '{ print $0 "/"; print $0 "\"" }' > "$patterns"
+if [ -d "$projects/$main_slug" ]; then
+	while IFS= read -r f; do
+		m=$(stat -f %m "$f" 2>/dev/null || stat -c %Y "$f" 2>/dev/null) || continue
+		find_paths "$f" 2>/dev/null | sed 's/.$//' | sort -u |
+			awk -v m="$m" '{ print m "\t" $0 }' >> "$mentions"
+	done < <(find "$projects/$main_slug" -maxdepth 3 -name '*.jsonl' -mtime -7)
+fi
 
 untracked_report=""
 printf "BUCKET\tAGE\tPR\tCHANGES\tLAST_SESSION\tBRANCH\tWORKTREE\n"
