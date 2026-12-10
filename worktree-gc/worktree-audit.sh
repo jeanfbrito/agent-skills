@@ -20,7 +20,7 @@ repo="${1:-$(git rev-parse --show-toplevel 2>/dev/null)}"
 [ -z "$repo" ] && { echo "not in a git repo; pass a repo path" >&2; exit 1; }
 cd "$repo" || exit 1
 
-main_wt=$(git worktree list --porcelain | awk '/^worktree /{print $2; exit}')
+main_wt=$(git worktree list --porcelain | awk '/^worktree /{sub(/^worktree /, ""); print; exit}')
 
 default_ref=$(git symbolic-ref --short refs/remotes/origin/HEAD 2>/dev/null)
 if [ -z "$default_ref" ]; then
@@ -71,7 +71,7 @@ recent_session() {
 untracked_report=""
 printf "BUCKET\tAGE\tPR\tCHANGES\tLAST_SESSION\tBRANCH\tWORKTREE\n"
 
-while read -r wt; do
+while IFS= read -r wt; do
 	[ "$wt" = "$main_wt" ] && continue
 
 	head=$(git -C "$wt" rev-parse HEAD 2>/dev/null)
@@ -132,7 +132,7 @@ $(printf '%s\n' "$porcelain" | sed 's/^?? /   /')"
 
 	printf "%s\t%s\t%s\t%s\t%s\t%s\t%s\n" \
 		"$bucket" "$age" "$pr" "$changes" "$last" "${branch:-detached}" "$wt"
-done < <(git worktree list --porcelain | awk '/^worktree /{print $2}')
+done < <(git worktree list --porcelain | awk '/^worktree /{sub(/^worktree /, ""); print}')  # a path can have spaces
 
 if [ -n "$untracked_report" ]; then
 	printf '\nUntracked files in deletable-untracked worktrees:%s\n' "$untracked_report"
