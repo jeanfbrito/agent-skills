@@ -55,6 +55,14 @@ def today():
     return date.today().isoformat()
 
 
+def iso_day(text):
+    """YYYY-MM-DD, or exit: the day is a file name and the sort key of the journal."""
+    try:
+        return date.fromisoformat(str(text)).isoformat()
+    except ValueError:
+        sys.exit(f"not a date (use YYYY-MM-DD): {text!r}")
+
+
 def load_json(path, default):
     try:
         return json.loads(Path(path).read_text())
@@ -295,7 +303,7 @@ def cmd_record(a):
     clean, errors, unknown = validate(answers)
     if errors:
         sys.exit("not recorded:\n  " + "\n  ".join(errors))
-    day = entry.get("date") or today()
+    day = iso_day(entry.get("date") or today())
     rows = journal()
     if any(r["date"] == day for r in rows) and not a.replace:
         sys.exit(f"{day} already has an entry; run again with --replace to overwrite it")
@@ -303,8 +311,11 @@ def cmd_record(a):
     rows.append({"date": day, "recorded_at": datetime.now().astimezone().isoformat(timespec="seconds"),
                  "answers": clean, "context": entry.get("context", {})})
     HOME.mkdir(parents=True, exist_ok=True)
-    JOURNAL.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in sorted(rows, key=lambda r: r["date"])))
-    os.chmod(JOURNAL, 0o600)
+    # Write a new file, then swap it in: a failed write (a full disk) must not empty the journal.
+    tmp = JOURNAL.with_name(JOURNAL.name + ".tmp")
+    tmp.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in sorted(rows, key=lambda r: r["date"])))
+    os.chmod(tmp, 0o600)
+    os.replace(tmp, JOURNAL)
     print(f"recorded {day} ({len(clean)} answers)" + (f"; ignored unknown keys: {unknown}" if unknown else ""))
 
 
@@ -396,7 +407,7 @@ def cmd_session(a):
 # ---------------------------------------------------------------- note
 
 def cmd_note(a):
-    day = a.date or today()
+    day = iso_day(a.date or today())
     path = NOTES / f"{day}.md"
     if not a.file:
         if not path.exists():
