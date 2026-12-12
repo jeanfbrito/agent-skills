@@ -92,6 +92,13 @@ the files that the loop changed.
    using. Take it from the pitch in `AGENTS.md`, `CLAUDE.md` or the README. Then make one gap
    row for each feature area of the reference that serves that focus. Give
    each open row a `Done when`.
+   **Visual target** (a model, scene or animation that must match reference
+   images): settle the form while the human is here. The loop does not wait
+   later. State the exact variant, and list about 10
+   features and proportions that identify it. Then make only a blockout and
+   show it beside the references from the same angles. Start the cycles after
+   the human accepts both. On a restart, skip this when the journal's
+   `Direction` section records the acceptance.
 4. **Senses**: list the project's own capture, test, gate and analysis tools
    before you build any. Write them in the Senses table. Run each one once.
    Fill the "Contract surfaces" table with the paths where a change decides
@@ -284,6 +291,12 @@ Take the first rule that gives an item:
 
 **Anti-lazy rule:** after 3 quick wins in a row, the next item comes from rule
 2, 4, 6 or 8.
+
+**Form before finish:** on a visual target, do not work on light, camera or
+material while the silhouette row is `below`. A better finish on a wrong shape
+still fails. After 5 cycles on the silhouette, or 2 in a row with no visible
+gain, stop the small edits. Rebuild the form with a different method, or put
+the choice in the decisions file with the images and set the row to `blocked`.
 
 ## Signal cycles
 
