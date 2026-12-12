@@ -20,6 +20,7 @@ Then use context-mode to run git commands that produce potentially long output. 
 mcp__plugin_context-mode_context-mode__ctx_batch_execute(
   commands: [
     "git status",
+    "git remote -v",
     "git diff --stat",
     "git diff --cached --stat",
     "git log --oneline -10",
@@ -27,6 +28,8 @@ mcp__plugin_context-mode_context-mode__ctx_batch_execute(
   ]
 )
 ```
+
+If the user asked for a push and `git remote -v` prints nothing, say so before you commit. Ask where the push goes.
 
 The `<base>..HEAD` log tells you whether this branch already has commits — this matters for the branch-name prefix rule below.
 
@@ -135,6 +138,7 @@ Fix serializer to include nested document metadata
 Read `git status --short` and the resulting commit IDs after committing.
 Report one row per concern: repository, branch, commit SHA, and uncommitted remainder (paths or hunks).
 Use `none` only when no remainder exists for that concern. List unrelated local changes separately.
+Add the commits that are not on the remote: `git log --oneline @{u}..HEAD`, or "branch never pushed" when there is no upstream. Anyone you send a link to cannot see those commits.
 Mark uncommitted concerns `NOT COMMITTED`. A backup or worktree is not a commit.
 For stacks, include each node's validator result and remaining `FAIL` or `UNVERIFIED` checks.
 Do not describe an incomplete node as verified because the integrated tree passed.
@@ -174,6 +178,6 @@ Present this to the user so they can copy it directly into their MR/PR.
 ## Edge cases
 
 - **Nothing to commit**: If `git status` shows a clean working tree, say so and stop.
-- **Only staged changes**: If files are already staged, respect that staging — don't unstage and re-group. Commit what's staged, then handle any remaining unstaged changes.
+- **Files already staged**: Check `git diff --cached --stat` before you stage more, because a commit takes everything in the index. Staged files can be left from other work. If they are one concern and part of this request, commit them as staged. If some are unrelated, take them out of the index with `git restore --staged <path>` (the edits stay in the working tree) and name them in the report.
 - **Conflicts or merge state**: If the repo is in a merge/rebase state, warn the user and don't proceed with commits.
 - **Untracked files**: Ask before including untracked files — they might be intentionally untracked (build artifacts, local config, etc.). Never add files that look like secrets (`.env`, credentials, keys).
