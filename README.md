@@ -11,6 +11,7 @@ procedure.
 
 | Skill | What it does | Notes |
 | --- | --- | --- |
+| [fix-audit](fix-audit/SKILL.md) | Fixes each audit or review finding at its root cause, with a test that fails on the old code, and commits one purpose per commit. | No push. |
 | [commit](commit/SKILL.md) | Groups changes by concern and checks the exact staged delta. Handles stale captures and Windows review output without weakening byte checks. | Uses `shared/tone.md` for PR drafts. |
 | [pr-description](pr-description/SKILL.md) | Drafts PR text from exact heads and separates local, CI, and missing proof. Checks batch workflow fanout before authorized publication waves. | Draft-first. Uses `shared/tone.md`. `check-links.sh` checks every URL. `overlap.sh` lists open PRs that change the same files. |
 | [babysit](babysit/SKILL.md) | Fixes open PRs until checks pass, reviews threads sequentially, or makes authorized finite corrections while PRs stay closed. | Own worktree for fixes. Verified resolutions and supported declines. Comments are draft-first. Optional `local-config.yml`. |
