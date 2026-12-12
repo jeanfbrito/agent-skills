@@ -186,6 +186,7 @@ Repo and house rules:
 ## 5. Workflow (draft-first)
 
 1. Gather the facts (§1) and pick the shape (§3).
+   For a new PR that changes behavior, get a fresh review of the diff first, unless one ran on this head. Use a reviewer that did not write the change. Ask it to break the change with unusual input, keyboard-only use, missing translations and plural forms, and other platforms. Only a finding with a failing test or a reproduction counts. Fix those before the draft, because each fix after publication costs a CI run.
    Complete the publication preflight for the exact heads. For batches, report workflow fanout and propose authorized publication waves.
 2. Draft the title and body. Check that each issue and PR from §1 appears in
    `## Related`. Reread them once as the reviewer, then run both
