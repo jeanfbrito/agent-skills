@@ -30,6 +30,7 @@ NET = re.compile(r'API Error.{0,40}(?:connection|lost|timed? ?out|overloaded|5\d
 BUSY = re.compile(r'esc to interrupt|\[stop\]|…\s*\(\d')  # Claude and Codex spinners, the stop button of Grok
 HOOK = re.compile(r'hook.{0,40}(?:failed|timed out)|Hook failed', re.I)
 WAITS = re.compile(r'\bwait(?:ing)? for\b|\bwaits for\b|\besperando\b|\baguardando\b', re.I)
+STATUS = re.compile(r'\$\d+\.\d\d|Review\s+Audit')  # Claude status bar lines, not a message
 ERROR = re.compile(r'\b(LNK\d{4}|C\d{4}|MSB\d{4})\b')
 ACTIVE = {'planning', 'building', 'reviewing', 'fixing', 'planejando', 'construindo', 'revisando', 'corrigindo'}  # shortcut: Portuguese names of an older board, remove after migration
 DONE = {'ready', 'pronta'}
@@ -72,7 +73,7 @@ def worker_findings(w, now):
                            'Measure the hooks (grok_hooks.py for Grok) and follow "Hooks of a Grok worker" in workers.md.'))
     q = w['quiet_s'] / 60
     if w['open'] and not busy and q >= IDLE_MIN and not out:
-        said = next((l.strip(' ●•✻') for l in reversed(last_lines(w['screen'], 40)) if re.match(r'\s*[●•]\s', l)), '')
+        said = next((l.strip(' ●•✻') for l in reversed(last_lines(w['screen'], 40)) if re.match(r'\s*[●•]\s', l) and not STATUS.search(l)), '')
         why = 'waits for another worker' if WAITS.search(said) else 'stopped with its task open'
         out.append(finding('idle', who, f'{why}, {q:.0f} min: {said}',
                            'Read its last message. If it waits for another worker, give it work that it can stop, such as a review. '
@@ -91,7 +92,7 @@ def run_findings(workers, tasks, cards, limits, now):
     for agent, limit in limits.items():
         if count.get(agent, 0) < limit:
             out.append(finding('free-slot', agent, f'{count.get(agent, 0)} of {limit} slots in use',
-                               f'Start {limit - count.get(agent, 0)} {agent} workers on the next ready cards: backlog task list -s "A fazer" --ready --plain.'))
+                               f'Start {limit - count.get(agent, 0)} {agent} workers on the next ready cards: backlog task list -s "To do" --ready --plain.'))
     seen = {}
     for w in workers:
         for code in {m for l in w['screen'] if re.search(r'(?i)error', l) for m in ERROR.findall(l)}:
@@ -283,7 +284,7 @@ def watch(a):
 def test():
     now = 1_000_000.0
     base = dict(agent='claude', dispatch='ctx_1', task='task_1', title='#5 QA', open=True, requires_action=False, quiet_s=0, screen=[])
-    idle = dict(base, quiet_s=900, screen=['● Waiting for QA-A to free the checkout.', '✻ Baked for 12s · done 09:18 · 1 shell still running', '❯'])
+    idle = dict(base, quiet_s=900, screen=['● Waiting for QA-A to free the checkout.', '● full  $13.06  last $1.10  36m 45s   Review  Audit', '✻ Baked for 12s · done 09:18 · 1 shell still running', '❯'])
     f = worker_findings(idle, now)
     assert [x['kind'] for x in f] == ['idle'] and 'waits for another worker' in f[0]['evidence'], f
     busy = dict(base, quiet_s=900, screen=['✻ Cogitating… (10s · ↓ 455 tokens)', 'esc to interrupt'])
