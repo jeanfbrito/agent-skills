@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Find stuck workers and other faults of an Orca run, and name the action for each one. Run it at the start of each round.
 
-Usage: health.py --run <run_id> [--kanban <folder>] [--limits codex=5,grok=10,claude=2] [--disk C:=20,D:=40]
+Usage: health.py --run <run_id> [--kanban <folder>] [--limits codex=5,grok=10,claude=2] [--builders claude,codex,grok] [--disk C:=20,D:=40]
                 [--state <file>] [--environment <env>] [--orca <command>] [--json]
                 [--watch <seconds> --coordinator <terminal handle>]
 Exit 0: no finding. Exit 1: one or more findings.   Self-check: health.py test
@@ -118,7 +118,7 @@ def worker_findings(w, now):
     return out
 
 
-def run_findings(workers, tasks, cards, limits, now):
+def run_findings(workers, tasks, cards, limits, now, builders=('codex', 'grok')):
     tasks = list(tasks)
     tasks_by_id = {t['id']: t for t in tasks}
     """Findings that need more than one worker: free slots, shared errors, cards with no worker, lost results, review loops."""
@@ -169,7 +169,7 @@ def run_findings(workers, tasks, cards, limits, now):
         if c['status'] in ACTIVE and fails.count('FIX') + fails.count('FAIL') >= 3 and fails[-1] != 'PASS':
             out.append(finding('review-loop', f'card {n}', f'{fails.count("FIX") + fails.count("FAIL")} failed reviews',
                                'Give the next fix to Claude Opus in a new session, with the findings of every failed round. A card that Opus also fails twice goes to Blocked with a question for the user.'))
-    steps = next_steps(cards, tasks, workers, limits, busy=busy_cards) if cards else []
+    steps = next_steps(cards, tasks, workers, limits, builders, busy=busy_cards) if cards else []
     planned = {x['card'] for x in steps}
     out = [f for f in out if not (f['kind'] in ('lost-result', 'orphan-card') and f['who'].removeprefix('card ') in planned)]
     for x in steps:
@@ -331,7 +331,8 @@ def collect(a, orca=None):
         workers = list(ex.map(one, raw))
     limits = {k: int(v) for k, v in (x.split('=') for x in a.limits.split(',') if x)} if a.limits else {}
     found = [f for w in workers for f in worker_findings(w, now)]
-    found += run_findings(workers, tasks.values(), read_cards(a.kanban) if a.kanban else {}, limits, now)
+    found += run_findings(workers, tasks.values(), read_cards(a.kanban) if a.kanban else {}, limits, now,
+                           tuple(a.builders.split(',')))
     found = list({f['key']: f for f in reversed(found)}.values())[::-1]  # one line for each key
     for spec in filter(None, (a.disk or '').split(',')):
         drive, need = spec.split('=')
@@ -453,6 +454,7 @@ def test():
     assert next_steps({'9': dict(status='fixing', deps=[], files=[])}, [T('q1', '#9 fix (Grok)', None, 5)], [], {'grok': 1}, busy={'9'}) == []
     loop = [T(f'l{i}', f'#9 lane review (Codex)', 'FIX', 40 - i) for i in range(3)]
     assert [(x['step'], x['agent']) for x in next_steps({'9': dict(status='fixing', deps=[], files=[])}, loop, [], {'grok': 1})] == [('fix', 'claude')]
+    assert next_steps({'1': dict(status='to do', deps=[], files=[])}, [], [], {'claude': 1, 'codex': 1}, ('claude', 'codex'))[0]['agent'] == 'claude'
     assert next(x for x in next_steps(cards2, tasks2, ws2, {'codex': 2, 'grok': 3}) if x['card'] == '5')['why'].endswith('holds B.cpp')
     assert step_of('#19 conferência do plano v2 (Grok)') == 'plan-review' and step_of('#10c correção do QA (Codex)') == 'qa'
     assert step_of('#28 fix round 1') == 'fix' and agent_of('#4 lane review (Grok)') == 'grok'
@@ -489,6 +491,7 @@ if __name__ == '__main__':
         ap.add_argument('--run', required=True)
         ap.add_argument('--kanban')
         ap.add_argument('--limits')
+        ap.add_argument('--builders', default='codex,grok', help='agents for plan, build and fix, first choice first')
         ap.add_argument('--disk')
         ap.add_argument('--state', default='.localdev/workflow/health.json')
         ap.add_argument('--environment')
