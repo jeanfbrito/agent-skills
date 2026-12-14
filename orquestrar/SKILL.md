@@ -117,6 +117,11 @@ so a message that you do not read there is lost to you.
 The loop is a safety net, not the way you receive results. Start it with the first worker.
 Use the `loop` skill, every 10 minutes, with this text: "Ronda da orquestração: siga a seção Round loop da skill orquestrar." In each round:
 
+0. Run `scripts/saude.py` from the project folder with the run, the board folder, the slot limits and the disk minimums
+   (put the full command in the profile). Do the action of each finding before the other steps. It finds stuck
+   workers: questions, usage limits, network errors, failed hooks, idle or frozen screens. It also finds free slots, the
+   same error in several lanes, lost results, cards with no worker and review loops. For `REPEAT`, see "Fix a repeated
+   fault" below.
 1. Compare the full `orca orchestration task-list` with the board. A finished task with no next step is a lost
    result: read it and start the next step now. If you made tasks with `--deps`, start also what `task-list --ready`
    shows. Do not make a build depend on a review, because a review that finds faults also counts as a success.
@@ -125,6 +130,20 @@ Use the `loop` skill, every 10 minutes, with this text: "Ronda da orquestração
    A worker that waits for another one for more than 10 minutes counts as free. A failed integration drops only the lane
    that causes it. See "Do not wait on a fault" in [review.md](references/review.md).
 4. Update the board. If nothing changed, write one short line and stop.
+
+### Fix a repeated fault
+
+A fault that comes back is a gap in the process, not bad luck. Make a permanent fix when `saude.py` prints `REPEAT`,
+or when you fix the same fault by hand a second time. Put the fix in the first place that can hold it:
+
+1. A check in the project (pre-commit, test or build step) whose error names the fix.
+2. A line in the spec template of [specs.md](references/specs.md), so that each new worker gets it.
+3. A rule in the project profile.
+4. A new detection in `saude.py` for a stuck state that it does not find yet. Make its test from the real screen or
+   card.
+
+Then add one line to `.localdev/workflow/licoes.md`: the date, the fault, the fix and where it lives. In the final
+report, list these lines. A change to this skill itself needs the user's approval: propose it in the report.
 
 Stop the loop when no worker runs and each task is `Pronta`, `Bloqueada` or `Esperando você`. Then give the final report.
 
