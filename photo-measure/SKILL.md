@@ -44,6 +44,31 @@ reference: use section 5d, and do not ask for a card.
 If nobody can photograph the object again (a catalog or web photo of a
 product the user does not own), no card is possible. Use section 5c.
 
+## 1b. Several photos of one part
+
+A part held in the hand is in each photo at a different angle. A tilt makes a
+length shorter. Do steps 1-4 before you build a model from the photos, and
+step 5 before you report:
+
+1. Make a table: one row for each dimension, and the photos that show it. For
+   each dimension, use the photo where the plane of that dimension faces the
+   camera.
+2. Read each dimension in 2 photos. If the 2 lengths are different and each
+   reference is in the plane of that length, use the longer length. If not,
+   give the user the 2 values as a range. Tell the user which values are weak.
+3. A matching number is not a shape. If a width is equal to a diameter, do not
+   think that the side follows that circle. Look at the end view.
+4. Before you model a feature that the user names, crop it at full resolution.
+   Tell the user its section (round, square, curved top) and its axis (radial,
+   axial). Then build it. Wait for the user only when the crop does not show
+   the shape clearly.
+5. Before you report, put the model in the views of the photos (front, side,
+   end) and compare the outlines.
+
+In Dec 2026 one oblique photo gave a hinge lug of 41 mm and a hole 11 mm from
+the tip. Face-on photos gave 46 mm and 17.5 mm. The agent modelled the pins in
+3 wrong shapes before a crop showed square keys.
+
 ## 2. Choose the reference
 
 | Reference | Points | Notes |
@@ -140,38 +165,9 @@ a given height. Procedure, photo requests and pitfalls:
 
 ## 5c. A photo that cannot be taken again (catalog, web)
 
-Use a profile view, not a 3/4 view. Then:
-
-1. **Mask.** A catalog cut-out (`.webp`, `.png`) has an alpha channel. Use it
-   as the outline. Brightness fails there: transparent pixels read as black.
-2. **Test for perspective, then level.** A tilt gives every edge that is
-   parallel to the object's axis the same slope. Perspective gives them
-   different slopes, and it changes the spacing of a repeated feature along
-   the object. Compare the slopes of two such edges at different heights, and
-   the spacing of a repeated feature at the two ends of one stretch. Same values: remove the
-   slope, then measure. Different values: use a perspective map along the
-   axis. On a 920 mm rifle the top rail sloped 0.0137 px/px and the bottom
-   rail 0.003 px/px. A model levelled by 0.783° had stations near the middle
-   about 38 mm off.
-3. **Two anchors.** Take one scale from a published length of the object.
-   Take a second scale from a feature whose size a standard fixes, for example
-   Picatinny slot centers at 10.01 mm (MIL-STD-1913). Fit many repeats, not two.
-   A steady difference between the two scales has a cause: perspective, a
-   wrong end point, or a different product. Find the cause before you report
-   the difference as an error. On the rifle, the rail gave 903 mm against the
-   published 920 mm with one scale, and 923 mm with a perspective map.
-4. **Cross-check views.** A round part has one diameter. Measure it in two
-   views that you scaled separately. They must agree.
-5. **Check every stretch.** Read the standard feature on each stretch where
-   it shows, through your final map. One stretch that agrees is not proof.
-   First make sure that each stretch is the standard feature. On the rifle,
-   two rails had covers. Their ribs were 1 mm deep, not 3 mm, with a different
-   pitch, and they gave a wrong perspective map.
-   An outline match between your model and the photo does not test the scale,
-   because the two use the same map.
-
-Report each value as estimated, with that error. A standard feature gives a
-scale only in its own plane, the same as a ruler (section 2).
+Use a profile view, not a 3/4 view. Mask with the alpha channel, test for perspective,
+take two independent scale anchors, and cross-check views. Procedure and pitfalls:
+`~/Github/agent-skills/photo-measure/references/catalog-photo.md`.
 
 ## 5d. A room photo (furniture layout, no card)
 
