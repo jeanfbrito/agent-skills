@@ -46,6 +46,7 @@ procedure.
 | [skill-checkup](skill-checkup/SKILL.md) | Grades the skills against recent session history and drafts `SKILL.md` edits. | Local HTML report. |
 | [awesomeness-incremental-loop](awesomeness-incremental-loop/SKILL.md) | Runs a reference-based improvement loop with a product objective per cycle. It never stops while work is left: it keeps decisions for the human and asks them when the human comes back. It records each choice it makes for reviewers to validate, and plans the PR split. | Never pushes. Guides in `references/` and `senses/`. |
 | [grok-build](grok-build/SKILL.md) | Hands coding tasks to the Grok CLI in headless mode, with verification and worktree isolation. | Needs `grok login`. |
+| [orquestrar](orquestrar/SKILL.md) | Coordinates Codex, Grok and Claude workers through Orca, from a reviewed plan to a reviewed result per task. | Needs Orca. One profile per project. `placar.csv` is local. |
 | [session-mining](session-mining/SKILL.md) | Reads coding-agent history to find repeated work and review tool use. | Local, read-only. Python standard library. Uses `shared/tone.md` for public drafts. |
 | [asd-ste100](asd-ste100/SKILL.md) | Rewrites English in Simplified Technical English. `scripts/ste-lint.py` checks the text. | Installs alone: `npx skills add jeanfbrito/agent-skills -s asd-ste100 -g`. |
 
@@ -150,6 +151,9 @@ Skills load when a session starts. Restart Claude Code or start a new session.
 - **asd-ste100** is vendored from
   [danyuchn/asd-ste100-skill](https://github.com/danyuchn/asd-ste100-skill)
   (MIT License). The local changes are in `asd-ste100/UPSTREAM.md`.
+- **orquestrar** is adapted in part from
+  [tBeltty/orca-orchestration-skills](https://github.com/tBeltty/orca-orchestration-skills)
+  (MIT License).
 - **one-page-design** uses Stone Librande's GDC 2010 one-page design tests.
 - **awesomeness-incremental-loop** is adapted from the gauntlet loop.
 - **pr-description** replaces the `pr` skill from `mattpocock/skills`.

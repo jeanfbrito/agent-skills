@@ -1,0 +1,50 @@
+# Review of a delivery
+
+## 1. Compare the report with the branch
+
+1. Read the whole report, the commits (`git log <base>..<commit>`) and the diff (`git diff <base>...<commit>`).
+2. The lane is clean: `git status --porcelain` is empty.
+3. Each item of the spec has a change and a check. Each changed file is in the list that the task owns.
+4. Look for what nobody asked for: new dependencies, skipped tests, lower thresholds, longer timeouts, debug output.
+5. Run the check yourself on that commit. If a number differs from the report, find out why first.
+
+## 2. Independent review
+
+Give the commit hash, not the branch name, to a provider that did not build it. Use the lane review spec in `specs.md`.
+While a lane is in review, its builder does not change it.
+
+Ask the reviewer two questions about each test. Does it fail when the behavior breaks? Does a fake decide its result?
+
+Review movement (animation, transition, video) at real speed. Still frames miss what breaks between them. If that needs
+the user or an app that is not free, the task waits for it, and `Open` says so.
+
+## 3. Findings
+
+PASS means no open blocker and no open "should fix". A lane with only nits passes.
+
+| Severity | Meaning | Action |
+| --- | --- | --- |
+| Blocker | Wrong behavior, lost data, security hole, broken contract | Not `ready` |
+| Should fix | Fault with a narrow trigger, missing test, misleading name | Fix before `ready` |
+| Nit | Style or wording | Fix with the others. Alone, it needs no new review |
+
+Reproduce a finding before you accept it. Reject a wrong one in writing. Send all accepted findings in one message,
+blockers first, with file, line and the case that fails. For a failed run, add
+the exact error lines. If a finding shows that the plan was wrong, correct the plan
+first and tell each worker that uses it.
+
+A second review checks that each finding is closed, then the new changes and what they affect. A new blocker needs new
+evidence. This stops endless rounds on code that did not change.
+
+## 4. Before `ready`
+
+- The check passes on the last commit, after the last fix.
+- A trial merge (`git merge-tree`) with the target, and with each lane that shares a file, has no conflict. If two lanes
+  change the same function, one starts from the commit of the other.
+- `Open` names each proof that is missing and who can give it.
+
+## 5. Merge, after the user approves
+
+Merge one lane at a time, with the procedure of the repository. Run the check on the result after each one, because two
+lanes that pass alone can fail together. Merge a shared interface before the lanes that use it. For a conflict, read both
+sides: to keep one side whole can drop a fix.
