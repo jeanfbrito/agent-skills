@@ -129,6 +129,7 @@ Use the `loop` skill, every 10 minutes, with this text: "Orchestration round: fo
    At the start of the run, also start it in its own terminal with `--watch 120 --coordinator <your handle>`. Then it
    reminds an idle worker of its open task, at most twice, and it sends you its findings when your turn ends. It never
    types into a turn. Do not wait in a command for a worker: end your turn, and the watch or `worker_done` wakes you.
+   Run it in a loop that starts it again after it exits: a worker that kills stray Python processes stops it too.
 1. Compare the full `orca orchestration task-list` with the board. A finished task with no next step is a lost
    result: read it and start the next step now. If you made tasks with `--deps`, start also what `task-list --ready`
    shows. Do not make a build depend on a review, because a review that finds faults also counts as a success.
