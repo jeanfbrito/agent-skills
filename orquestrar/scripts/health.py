@@ -1,11 +1,15 @@
 #!/usr/bin/env python3
 """Find stuck workers and other faults of an Orca run, and name the action for each one. Run it at the start of each round.
 
-Usage: saude.py --run <run_id> [--kanban <folder>] [--limits codex=5,grok=10,claude=2] [--disk C:=20,D:=40]
+Usage: health.py --run <run_id> [--kanban <folder>] [--limits codex=5,grok=10,claude=2] [--disk C:=20,D:=40]
                 [--state <file>] [--environment <env>] [--orca <command>] [--json]
-Exit 0: no finding. Exit 1: one or more findings.   Self-check: saude.py test
+                [--watch <seconds> --coordinator <terminal handle>]
+Exit 0: no finding. Exit 1: one or more findings.   Self-check: health.py test
 
-It only reads. It keeps the first time it saw each finding in --state (default .localdev/workflow/saude.json), and it
+With --watch it does not stop. In each pass it reminds an idle worker of its open task, at most twice and 10 minutes
+apart. It sends the other findings to the coordinator only when the coordinator is idle, so it never types into a turn.
+
+It only reads. It keeps the first time it saw each finding in --state (default .localdev/workflow/health.json), and it
 prints REPEAT when the same kind of fault started two or more times in 24 hours: make a permanent fix for it.
 """
 import argparse
@@ -27,7 +31,8 @@ BUSY = re.compile(r'esc to interrupt|\[stop\]|…\s*\(\d')  # Claude and Codex s
 HOOK = re.compile(r'hook.{0,40}(?:failed|timed out)|Hook failed', re.I)
 WAITS = re.compile(r'\bwait(?:ing)? for\b|\bwaits for\b|\besperando\b|\baguardando\b', re.I)
 ERROR = re.compile(r'\b(LNK\d{4}|C\d{4}|MSB\d{4})\b')
-ACTIVE = {'planejando', 'construindo', 'revisando', 'corrigindo'}
+ACTIVE = {'planning', 'building', 'reviewing', 'fixing', 'planejando', 'construindo', 'revisando', 'corrigindo'}  # shortcut: Portuguese names of an older board, remove after migration
+DONE = {'ready', 'pronta'}
 IDLE_MIN, FROZEN_MIN, CARD_MIN, LOST_MIN, REPEAT_H = 10, 20, 30, 10, 24
 
 
@@ -36,7 +41,7 @@ def iso(s):
 
 
 def numbers(title):
-    """Card numbers of a worker title: '#5 revisão', '#5 #6 ...'."""
+    """Card numbers of a worker title: '#5 review', '#5 #6 ...'."""
     return re.findall(r'#(\d+)', title or '')
 
 
@@ -44,8 +49,8 @@ def last_lines(lines, n=14):
     return [l.rstrip() for l in lines if l.strip()][-n:]
 
 
-def finding(kind, who, evidence, action):
-    return dict(kind=kind, who=who, evidence=evidence[:220], action=action, key=f'{kind}:{who}')
+def finding(kind, who, evidence, action, terminal=None):
+    return dict(kind=kind, who=who, evidence=evidence[:220], action=action, key=f'{kind}:{who}', terminal=terminal)
 
 
 def worker_findings(w, now):
@@ -55,7 +60,7 @@ def worker_findings(w, now):
     show = f"orca orchestration worker-show --dispatch {w['dispatch']}"
     if w.get('requires_action') or PROMPT.search(tail):
         out.append(finding('question', who, (PROMPT.search(tail) or [''])[0] or 'Orca: requiresAction',
-                           f'Run `{show}`. Answer with the command of its escalation, or set the card to Esperando você.'))
+                           f'Run `{show}`. Answer with the command of its escalation, or set the card to Waiting for you.'))
     if LIMIT.search(re.sub(r'(?m)^.*\bTip:.*$', '', tail)):
         out.append(finding('limit', who, LIMIT.search(tail)[0], 'Halve the slots of this agent and write it in the run notes. Give its open tasks to another agent.'))
     busy = bool(BUSY.search(tail))
@@ -71,7 +76,7 @@ def worker_findings(w, now):
         why = 'waits for another worker' if WAITS.search(said) else 'stopped with its task open'
         out.append(finding('idle', who, f'{why}, {q:.0f} min: {said}',
                            'Read its last message. If it waits for another worker, give it work that it can stop, such as a review. '
-                           'If it finished, read the result and start the next step. If it asks something, answer it.'))
+                           'If it finished, read the result and start the next step. If it asks something, answer it.', w.get('terminal')))
     elif w['open'] and busy and q >= FROZEN_MIN:
         out.append(finding('frozen', who, f'the screen did not change for {q:.0f} min', f'Follow "A silent worker" in workers.md, starting with `{show}`.'))
     return out
@@ -104,7 +109,7 @@ def run_findings(workers, tasks, cards, limits, now):
         for n in numbers(t.get('task_title')):
             c = cards.get(n)
             done = iso(t.get('completed_at'))
-            if c and done and n not in busy_cards and done - c['updated'] > LOST_MIN * 60 and now - done > LOST_MIN * 60 and c['status'] != 'pronta':
+            if c and done and n not in busy_cards and done - c['updated'] > LOST_MIN * 60 and now - done > LOST_MIN * 60 and c['status'] not in DONE:
                 lost.add(n)
                 out.append(finding('lost-result', f'card {n}', f'{t["task_title"]} finished {int((now - done) // 60)} min ago, after the last change of the card',
                                    f'Read the result of {t["id"]} (task-list --full) and start the next step of card {n}.'))
@@ -143,8 +148,8 @@ def read_cards(folder):
         s = p.read_text(encoding='utf-8', errors='replace').replace('\r', '')
         head = s.split('\n---', 2)[0] if s.startswith('---') else ''
         v = {m[1]: m[2].strip().strip('\'"') for m in re.finditer(r'^(\w+):[ ]*(.*)$', head, re.M)}
-        rev = re.search(r'^Revisão:\s*(.*)$', s, re.M)
-        sit = re.search(r'^Situação:\s*(.*)$', s, re.M)
+        rev = re.search(r'^(?:Review|Revisão):\s*(.*)$', s, re.M)
+        sit = re.search(r'^(?:Progress|Situação):\s*(.*)$', s, re.M)
         if 'id' in v:
             cards[re.search(r'\d+', v['id'])[0]] = dict(status=v.get('status', '').lower(), updated=iso(v.get('updated_date') or v.get('created_date')),
                                                         review=rev[1] if rev else '', situation=sit[1] if sit else '')
@@ -152,13 +157,29 @@ def read_cards(folder):
 
 
 def main(a):
+    if a.watch:
+        return watch(a)
+    found, workers = collect(a)
+    report(found, len(workers), a.json)
+    return 1 if found else 0
+
+
+def make_orca(a):
     exe = a.orca or os.environ.get('ORCA_CLI_COMMAND') or shutil.which('orca') or 'orca'
+    native = pathlib.Path(exe).with_name('orca.exe')
+    if exe.lower().endswith('.cmd') and native.exists():
+        exe = str(native)  # cmd.exe runs newlines, '>' and '|' in an argument; message text must not pass through orca.cmd
 
     def orca(*args):
         env = ['--environment', a.environment] if a.environment else []
         r = subprocess.run([exe, *args, *env, '--json'], capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=60, stdin=subprocess.DEVNULL)
         return json.loads(r.stdout)['result']
+    return orca
 
+
+def collect(a, orca=None):
+    """Read the run and return (findings, workers). It also updates the state file."""
+    orca = orca or make_orca(a)
     now = time.time()
     terms = {t['handle']: t for t in orca('terminal', 'list')['terminals']}
     tasks = {t['id']: t for t in orca('orchestration', 'task-list', '--run', a.run, '--full')['tasks']}
@@ -171,7 +192,7 @@ def main(a):
         except Exception:  # the terminal closed after the list
             screen = []
         t = tasks.get(x['taskId'], {})
-        return dict(agent=p['provider']['id'], dispatch=x['dispatchId'], task=x['taskId'], title=t.get('task_title') or '', screen=screen,
+        return dict(agent=(p.get('provider') or {}).get('id', '?'), terminal=h, dispatch=x['dispatchId'], task=x['taskId'], title=t.get('task_title') or '', screen=screen,
                     open=p.get('outcome') == 'in_progress', requires_action=p.get('attention', {}).get('requiresAction'),
                     quiet_s=now - (terms.get(h, {}).get('lastOutputAt') or now * 1000) / 1000)
 
@@ -191,17 +212,72 @@ def main(a):
     old = json.loads(state_file.read_text(encoding='utf-8')) if state_file.exists() else {}
     state = remember(old, found, now)
     state_file.parent.mkdir(parents=True, exist_ok=True)
+    state['sweep'] = old.get('sweep', {})
     state_file.write_text(json.dumps(state, ensure_ascii=False, indent=1), encoding='utf-8')
-    if a.json:
+    return found, workers
+
+
+def report(found, n, as_json):
+    if as_json:
         print(json.dumps(found, ensure_ascii=False, indent=1))
     else:
-        print(f'{len(workers)} workers, {len(found)} findings')
+        print(f'{n} workers, {len(found)} findings')
         for f in found:
             print(f"\n{f['kind'].upper()} {f['who']} ({f['minutes']} min): {f['evidence']}\n  -> {f['action']}")
             if f['repeat']:
                 print(f"  REPEAT: {f['kind']} started {f['repeat']} times in {REPEAT_H} h. Make a permanent fix (a check, a spec line or a "
-                      'profile rule), then add one line to .localdev/workflow/licoes.md.')
-    return 1 if found else 0
+                      'profile rule), then add one line to .localdev/workflow/lessons.md.')
+
+
+REMIND = ('Your turn ended, but your task is still open. Do one of these now:\n'
+          '- You finished it: report the result to the coordinator, as your task brief says.\n'
+          '- You cannot finish it: report that, with the reason, as your task brief says.\n'
+          '- You wait for something (another worker, a build, an answer): say what in one line and end your turn.')
+
+
+def plan_sends(found, sweep, coordinator_idle, now, max_reminders=2, gap=600, retell=1800):
+    """Decide what to send in one pass. Returns ([(terminal or None for the coordinator, text)], new sweep state)."""
+    sweep = {'reminded': dict(sweep.get('reminded', {})), 'told': dict(sweep.get('told', {}))}
+    live = {f['key'] for f in found}
+    sweep['reminded'] = {k: v for k, v in sweep['reminded'].items() if k in live}  # a fault that ended starts again at 0
+    sweep['told'] = {k: v for k, v in sweep['told'].items() if k in live}
+    sends, tell = [], []
+    for f in found:
+        n, last = sweep['reminded'].get(f['key'], [0, 0])
+        if f['kind'] == 'idle' and f.get('terminal') and n < max_reminders:
+            if now - last >= gap:
+                sends.append((f['terminal'], REMIND))
+                sweep['reminded'][f['key']] = [n + 1, now]
+            continue
+        if f['kind'] == 'idle' and n >= max_reminders:
+            f = dict(f, evidence=f'reminded {n} times, still idle. ' + f['evidence'])
+        if now - sweep['told'].get(f['key'], 0) >= retell:
+            tell.append(f)
+    if tell and coordinator_idle:
+        lines = [f"- {f['kind']} {f['who']}: {f['evidence']} -> {f['action']}" for f in tell[:10]]
+        sends.append((None, f'Health check ({len(tell)} findings). Do these first:\n' + '\n'.join(lines)))
+        for f in tell:
+            sweep['told'][f['key']] = now
+    return sends, sweep
+
+
+def watch(a):
+    orca = make_orca(a)
+    state_file = pathlib.Path(a.state)
+    while True:
+        try:
+            found, workers = collect(a, orca)
+            screen = orca('terminal', 'read', '--terminal', a.coordinator)['terminal']['tail']
+            idle = not BUSY.search('\n'.join(last_lines(screen)))
+            state = json.loads(state_file.read_text(encoding='utf-8'))
+            sends, state['sweep'] = plan_sends(found, state.get('sweep', {}), idle, time.time())
+            for terminal, text in sends:
+                orca('terminal', 'send', '--terminal', terminal or a.coordinator, '--enter', '--text', text)
+            state_file.write_text(json.dumps(state, ensure_ascii=False, indent=1), encoding='utf-8')
+            print(time.strftime('%H:%M'), f'{len(workers)} workers, {len(found)} findings, {len(sends)} sent', flush=True)
+        except Exception as e:  # one failed pass must not stop the watch
+            print(time.strftime('%H:%M'), 'pass failed:', e, flush=True)
+        time.sleep(a.watch)
 
 
 def test():
@@ -218,13 +294,24 @@ def test():
     grok = dict(base, agent='grok', screen=['♦ pre_tool_use hook (x) failed, ignored'] * 3 + ['- Thinking… 14s   [stop]'])
     assert [x['kind'] for x in worker_findings(grok, now)] == ['hooks']
     ws = [dict(base, title='#20 build', screen=['error LNK1120: 4 unresolved externals']), dict(base, title='#27 build', screen=['fatal error LNK1120'])]
-    cards = {'20': dict(status='construindo', updated=now - 100, review=''), '9': dict(status='revisando', updated=now - 4000, review='Grok FIX; Codex FIX; Grok FIX'),
-             '7': dict(status='a fazer', updated=0, review=''), '3': dict(status='corrigindo', updated=now - 7200, review='')}
-    ws.append(dict(base, title='QA-A (integração e provas)'))
-    cards['4'] = dict(status='corrigindo', updated=now - 7200, review='', situation='corrigido, de volta ao QA-A')
+    cards = {'20': dict(status='building', updated=now - 100, review=''), '9': dict(status='reviewing', updated=now - 4000, review='Grok FIX; Codex FIX; Grok FIX'),
+             '7': dict(status='to do', updated=0, review=''), '3': dict(status='fixing', updated=now - 7200, review='')}
+    ws.append(dict(base, title='QA-A (integration and proofs)'))
+    cards['4'] = dict(status='corrigindo', updated=now - 7200, review='', situation='fixed, back to QA-A')
     tasks = [dict(id='task_9', task_title='#3 fix round 1', completed_at=datetime.fromtimestamp(now - 3000, timezone.utc).isoformat())]
     kinds = sorted((x['kind'], x['who']) for x in run_findings(ws, tasks, cards, {'claude': 3, 'grok': 1}, now))
     assert kinds == [('free-slot', 'grok'), ('lost-result', 'card 3'), ('orphan-card', 'card 9'), ('review-loop', 'card 9'), ('shared-error', 'LNK1120')], kinds
+    f1 = finding('idle', 'qa', 'x', 'y', terminal='term_q')
+    f2 = finding('lost-result', 'card 3', 'x', 'y')
+    sends, sw = plan_sends([f1, f2], {}, False, now)
+    assert sends == [('term_q', REMIND)], sends  # the coordinator is busy: nothing typed into its turn
+    sends, sw = plan_sends([f1, f2], sw, True, now + 60)
+    assert [t for t, _ in sends] == [None] and 'card 3' in sends[0][1] and 'qa' not in sends[0][1], sends
+    sends, sw = plan_sends([f1, f2], sw, True, now + 700)
+    assert sends == [('term_q', REMIND)], sends  # second reminder; card 3 was told 11 min ago
+    sends, sw = plan_sends([f1, f2], sw, True, now + 1900)
+    assert [t for t, _ in sends] == [None] and 'reminded 2 times' in sends[0][1] and 'card 3' in sends[0][1], sends
+    assert plan_sends([f2], sw, True, now + 2000)[1]['reminded'] == {}
     s = remember({}, [finding('idle', 'a', 'x', 'y')], now)
     s = remember(s, [], now + 60)
     later = [finding('idle', 'b', 'x', 'y'), finding('free-slot', 'grok', 'x', 'y')]
@@ -242,8 +329,13 @@ if __name__ == '__main__':
         ap.add_argument('--kanban')
         ap.add_argument('--limits')
         ap.add_argument('--disk')
-        ap.add_argument('--state', default='.localdev/workflow/saude.json')
+        ap.add_argument('--state', default='.localdev/workflow/health.json')
         ap.add_argument('--environment')
         ap.add_argument('--orca')
         ap.add_argument('--json', action='store_true')
-        sys.exit(main(ap.parse_args()))
+        ap.add_argument('--watch', type=int, help='seconds between passes; needs --coordinator')
+        ap.add_argument('--coordinator', help='terminal handle of the coordinator')
+        args = ap.parse_args()
+        if args.watch and not args.coordinator:
+            ap.error('--watch needs --coordinator')
+        sys.exit(main(args))

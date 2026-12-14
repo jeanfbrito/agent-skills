@@ -38,12 +38,12 @@ A new task gets a new worker. A worker that just finished carries the decisions 
 Send the findings of a review to the worker that built the lane:
 
 ```text
-orca orchestration send --to dispatch:<id> --subject "#5 correções 1" --body-file <file>
+orca orchestration send --to dispatch:<id> --subject "#5 fixes 1" --body-file <file>
 ```
 
 After three fix rounds, stop that worker. Start a new one from another provider in the same lane. Its spec has the open
 findings, the state of the branch, the failed attempts and the settled decisions. Give the evidence, not your theory. If
-that worker also fails two rounds, set `Bloqueada`, keep the lane and continue with the other tasks.
+that worker also fails two rounds, set `Blocked`, keep the lane and continue with the other tasks.
 
 Before a new worker uses the lane of an old one, confirm that the old one stopped. The receipt of `worker-stop` must say so.
 No process can work in that folder, and its files must not change for a minute.
@@ -62,7 +62,7 @@ Silence, a timeout or `unverifiable` does not prove that a worker stopped.
 
 1. Run `worker-show`. If `observation.agentWait` names a permission prompt, use the command that its escalation shows.
    `approve` works only if the user turned it on, and only for an action inside the plan. Otherwise refuse with
-   `deny --dispatch <id> --prompt <approval_id> --reason "<why and what to do instead>"`, or set `Esperando você`. Never type
+   `deny --dispatch <id> --prompt <approval_id> --reason "<why and what to do instead>"`, or set `Waiting for you`. Never type
    an approval in the terminal.
 2. If it still runs, send a message with the subject `status` and continue with other tasks.
 3. If it gives no sign for two rounds, read its output. An API or network error needs a message to continue. A usage

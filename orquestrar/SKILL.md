@@ -58,13 +58,13 @@ tasks, finish and review the first one before you start the rest.
 Use this when the list comes from a review, an audit or a backlog with more items than you can plan at once. The user must
 see all the work, not only the first tasks.
 
-1. Write every item to `.localdev/workflow/plans/<date>-<name>-itens.tsv`, before you choose priorities. The columns are
+1. Write every item to `.localdev/workflow/plans/<date>-<name>-items.tsv`, before you choose priorities. The columns are
    `id`, `page`, `title` and `task`, with a tab between them. Use a script to extract the items from the source.
 2. Check each item against the code of today. Put items with the same cause or the same functions in one task. Write the
    task number in `task`, or `out: <reason>` for an item that is fixed, repeated, forbidden or needs no change.
-3. Make a card for every task, in `A fazer`, in the order of what the user feels first. Do this also
+3. Make a card for every task, in `To do`, in the order of what the user feels first. Do this also
    for tasks that have no plan yet. Plan them in that order.
-4. Run `python <folder of this skill>/scripts/itens.py <itens.tsv> <kanban folder>`. It names each item with no task. Run
+4. Run `python <folder of this skill>/scripts/items.py <items.tsv> <kanban folder>`. It names each item with no task. Run
    it again after each change of the list, and before the final report.
 
 ## Run the list
@@ -75,9 +75,9 @@ Each task follows this line: plan, build, review, fix, ready. Work as a line, no
   one file only when their plans touch different functions. If only one step depends on another task,
   build now and hold only that step.
 - Each task goes as far as it can without the user. When only the user can give the next step, commit and write in
-  `Falta` what the task waits for. Then release the worker and give the slot to the next task.
+  `Missing` what the task waits for. Then release the worker and give the slot to the next task.
 - When all approved tasks run or wait, plan and review the other tasks of the list. A task outside the approved list gets
-  `Esperando você`.
+  `Waiting for you`.
 - Then give idle workers read-only audits, one for each area, each with a card. The findings go to a list for
   the user. Do not build them without approval. Start no audit after the last task settles.
 - Start each worker, read it, steer it and close it as [workers.md](references/workers.md) describes.
@@ -98,7 +98,7 @@ Ask the user only in three cases:
 - The user must see or feel the result.
 
 While workers run, do not open a question with options on the screen, because it stops every task. Write the question and
-your recommendation in `Falta`, set `Esperando você` and continue with the rest.
+your recommendation in `Missing`, set `Waiting for you` and continue with the rest.
 
 ## Messages
 
@@ -115,13 +115,16 @@ so a message that you do not read there is lost to you.
 ## Round loop
 
 The loop is a safety net, not the way you receive results. Start it with the first worker.
-Use the `loop` skill, every 10 minutes, with this text: "Ronda da orquestração: siga a seção Round loop da skill orquestrar." In each round:
+Use the `loop` skill, every 10 minutes, with this text: "Orchestration round: follow the Round loop section of the orquestrar skill." In each round:
 
-0. Run `scripts/saude.py` from the project folder with the run, the board folder, the slot limits and the disk minimums
+0. Run `scripts/health.py` from the project folder with the run, the board folder, the slot limits and the disk minimums
    (put the full command in the profile). Do the action of each finding before the other steps. It finds stuck
    workers: questions, usage limits, network errors, failed hooks, idle or frozen screens. It also finds free slots, the
    same error in several lanes, lost results, cards with no worker and review loops. For `REPEAT`, see "Fix a repeated
    fault" below.
+   At the start of the run, also start it in its own terminal with `--watch 120 --coordinator <your handle>`. Then it
+   reminds an idle worker of its open task, at most twice, and it sends you its findings when your turn ends. It never
+   types into a turn. Do not wait in a command for a worker: end your turn, and the watch or `worker_done` wakes you.
 1. Compare the full `orca orchestration task-list` with the board. A finished task with no next step is a lost
    result: read it and start the next step now. If you made tasks with `--deps`, start also what `task-list --ready`
    shows. Do not make a build depend on a review, because a review that finds faults also counts as a success.
@@ -133,19 +136,19 @@ Use the `loop` skill, every 10 minutes, with this text: "Ronda da orquestração
 
 ### Fix a repeated fault
 
-A fault that comes back is a gap in the process, not bad luck. Make a permanent fix when `saude.py` prints `REPEAT`,
+A fault that comes back is a gap in the process, not bad luck. Make a permanent fix when `health.py` prints `REPEAT`,
 or when you fix the same fault by hand a second time. Put the fix in the first place that can hold it:
 
 1. A check in the project (pre-commit, test or build step) whose error names the fix.
 2. A line in the spec template of [specs.md](references/specs.md), so that each new worker gets it.
 3. A rule in the project profile.
-4. A new detection in `saude.py` for a stuck state that it does not find yet. Make its test from the real screen or
+4. A new detection in `health.py` for a stuck state that it does not find yet. Make its test from the real screen or
    card.
 
-Then add one line to `.localdev/workflow/licoes.md`: the date, the fault, the fix and where it lives. In the final
+Then add one line to `.localdev/workflow/lessons.md`: the date, the fault, the fix and where it lives. In the final
 report, list these lines. A change to this skill itself needs the user's approval: propose it in the report.
 
-Stop the loop when no worker runs and each task is `Pronta`, `Bloqueada` or `Esperando você`. Then give the final report.
+Stop the loop when no worker runs and each task is `Ready`, `Blocked` or `Waiting for you`. Then give the final report.
 
 ## Board
 
@@ -157,17 +160,17 @@ exist, create it as [board.md](references/board.md) shows. That page also has th
 
 - Only you write to the board, one command at a time. Two writes to one card at the same time lose text. Workers report
   through Orca and never run `backlog`.
-- Statuses: `A fazer`, `Planejando`, `Construindo`, `Revisando`, `Corrigindo`, `Esperando você`, `Bloqueada`, `Pronta`.
-  `Esperando você` means that only the user can give the next step. `Pronta` means committed, reviewed and checked as far
-  as possible without the user. After a merge, the card stays in `Pronta` and `Situação` says `merged`.
+- Statuses: `To do`, `Planning`, `Building`, `Reviewing`, `Fixing`, `Waiting for you`, `Blocked`, `Ready`.
+  `Waiting for you` means that only the user can give the next step. `Ready` means committed, reviewed and checked as far
+  as possible without the user. After a merge, the card stays in `Ready` and `Progress` says `merged`.
 - Change the card at each change of state, before you start the next step.
-- The notes of a card hold the situation of now, one line for each field: `Situação`, `Lane`, `Commit`, `Revisão`,
-  `Checagem`, `Falta`. Replace them. Put history in a comment.
-- Write the title, `Situação` and `Falta` in the user's language, in words that a person who does not read code
+- The notes of a card hold the situation of now, one line for each field: `Progress`, `Lane`, `Commit`, `Review`,
+  `Checks`, `Missing`. Replace them. Put history in a comment.
+- Write the title, `Progress` and `Missing` in English, in words that a person who does not read code
   understands.
-- Set a dependency when a task cannot start before another one. `backlog task list -s "A fazer" --ready --plain` shows
+- Set a dependency when a task cannot start before another one. `backlog task list -s "To do" --ready --plain` shows
   what can start.
-- Start each worker title with the number of its card: `#5 revisão do plano`, or `#5 #6 ...` for several.
+- Start each worker title with the number of its card: `#5 plan review`, or `#5 #6 ...` for several.
 
 Keep the run notes in `.localdev/workflow/plans/<date>-<name>-andamento.md`: the Run ID, the plan files and the dispatch ID
 of each running worker with its task. If an app has a queue, add a table with the columns `Map` and `Job`.

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Check that no item of a long source is lost between the item list and the board.
-Usage: itens.py <itens.tsv> <kanban folder>   Exit 1 if an item has no task, or names a task that is not on the board.   Self-check: itens.py test"""
+Usage: items.py <items.tsv> <kanban folder>   Exit 1 if an item has no task, or names a task that is not on the board.   Self-check: items.py test"""
 import pathlib, re, sys
 
 def check(tsv, tasks):

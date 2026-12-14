@@ -11,12 +11,12 @@ mkdir -p .localdev/kanban && cd .localdev/kanban && export BACKLOG_CWD="$PWD"
 backlog init "<project>" --no-git --integration-mode none --auto-open-browser false --check-branches false --include-remote false --task-prefix task --defaults
 ```
 
-Then set these lines in `backlog/config.yml`. Keep `Pronta` last, because a dependency is free only when its card is in the
+Then set these lines in `backlog/config.yml`. Keep `Ready` last, because a dependency is free only when its card is in the
 last status.
 
 ```text
-statuses: ["A fazer", "Planejando", "Construindo", "Revisando", "Corrigindo", "Esperando você", "Bloqueada", "Pronta"]
-default_status: "A fazer"
+statuses: ["To do", "Planning", "Building", "Reviewing", "Fixing", "Waiting for you", "Blocked", "Ready"]
+default_status: "To do"
 ```
 
 ## Use it
@@ -25,11 +25,11 @@ Always use `--plain`, because some commands open a screen without it. In Windows
 break notes with several lines.
 
 ```text
-backlog task create "<title>" -s "A fazer" --ref M3,V7 --dep 4 --plain
-backlog task edit 12 -s Construindo --notes "$(cat notes.txt)" --plain
+backlog task create "<title>" -s "To do" --ref M3,V7 --dep 4 --plain
+backlog task edit 12 -s Building --notes "$(cat notes.txt)" --plain
 backlog task edit 12 --comment "<what happened>" --plain
 backlog task 12 --plain
-backlog task list -s "A fazer" --ready --plain
+backlog task list -s "To do" --ready --plain
 backlog task list --json
 backlog doctor
 ```
