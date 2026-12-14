@@ -178,6 +178,9 @@ def local_merge(repo, prs):
     remote = git(["remote", "get-url", "origin"]).stdout.strip()
     if repo.lower() not in remote.lower().removesuffix(".git"):
         return {}
+    # Keep only this run's refs: the review reads them after the script ends, and old runs' refs would pin closed PRs.
+    refs = git(["for-each-ref", "--format=delete %(refname)", "refs/pr-triage"]).stdout
+    subprocess.run(["git", "update-ref", "--stdin"], input=refs, capture_output=True, text=True)
     bases = sorted({x["baseRefName"] for x in prs if x["baseRefName"]})
     specs = [f"+refs/heads/{b}:refs/pr-triage/base/{b}" for b in bases]
     specs += [f"+pull/{x['number']}/head:refs/pr-triage/{x['number']}" for x in prs]
@@ -194,9 +197,6 @@ def local_merge(repo, prs):
             "conflict_files": mt.stdout.split("\n")[1:-1] if mt.returncode == 1 else [],
             "behind_base": int(behind or 0),
         }
-    # The refs are for this run only: left in place, each run adds more and git keeps the objects of closed PRs.
-    refs = git(["for-each-ref", "--format=delete %(refname)", "refs/pr-triage"]).stdout
-    subprocess.run(["git", "update-ref", "--stdin"], input=refs, capture_output=True, text=True)
     return result
 
 

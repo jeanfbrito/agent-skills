@@ -39,7 +39,8 @@ Run from inside a clone of the repo (the local trial merge needs it):
 - GitHub leaves `mergeable` as `UNKNOWN` for most PRs in big repos, even
   after a REST read. Trust `local_merge`, not `mergeable`.
 - The script fetches `refs/pr-triage/<N>` and `refs/pr-triage/base/<branch>`
-  into the clone. Use them for diffs; never check out a PR branch.
+  into the clone and keeps them until its next run. Use them for diffs and
+  give them to the review subagents; never check out a PR branch.
 
 On a weekly run, deep-review only `new` and `updated` PRs. List `unchanged`
 PRs in one line each, carrying forward last week's verdict when you have it.
@@ -91,6 +92,25 @@ a claim, not evidence.
   branch, is a configuration problem. Show what the diff does against the
   integration branch (for example, it deletes newer strings).
 
+## 4b. Close candidates
+
+Before the deep review, run these checks on every PR. Each hit is evidence
+for a close; quote it in the reply:
+
+- Dependency bump: the base `yarn.lock` already has the version or a newer
+  one, or no longer has the package.
+- Linked issue closed by another PR: read the closer with GraphQL
+  `issue.timelineItems(itemTypes:[CLOSED_EVENT]){... on ClosedEvent{closer}}`.
+- Target files deleted on the base: `git cat-file -e refs/pr-triage/base/<b>:<path>`.
+  This was the most frequent signal on long-lived repos.
+- Change already in the base: `git diff <merge-base> refs/pr-triage/<N> > p.patch`,
+  then `git apply --check -R p.patch` in a base worktree succeeds.
+- Stacked PR whose base PR was closed without a merge.
+- Older duplicates of a bot PR (step 4).
+
+A hit is not a verdict alone: a PR that targets deleted files can still carry
+an idea worth a new PR. Say so in the reply.
+
 ## 5. Report
 
 Lead with a 3-5 line summary: counts, the merge order for the user's PRs,
@@ -109,6 +129,17 @@ Label each claim as measured (script, log, source), inferred or a guess.
   explicit approval of the exact text and the exact PR list.
 - Fixes on the user's own PRs follow the normal flow: one worktree per PR,
   and the `babysit` skill once pushed.
+- After a batch of comments or closes, count your comments per PR since the
+  batch started and retry only the PRs with none. Transient `gh` errors drop
+  items silently, and a blind rerun posts duplicates.
+- Fork PR runs that wait for approval do not show in `gh pr checks` or
+  `statusCheckRollup`. List them with
+  `gh api "repos/<o>/<r>/actions/runs?head_sha=<sha>&status=action_required"`.
+  Approve each with `gh api -X POST repos/<o>/<r>/actions/runs/<id>/approve`
+  only after `gh pr diff <N> --name-only` shows no `.github/`, manifest,
+  lockfile or script change. An old fork PR with no run at all: use
+  `gh pr update-branch <N>` (needs `maintainerCanModify`). A close and reopen
+  can start only some of the workflows.
 - When the user has read the report, run the snapshot again with `--save`
   so the next run marks only changed PRs. State lives in
   `~/Github/agent-skills/pr-triage/local-state.json` (gitignored).
