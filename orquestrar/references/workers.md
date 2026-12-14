@@ -30,6 +30,8 @@ On one machine, the workers waited for hooks for about 30% of their time.
 6. If a project hook protects something, add it again in `~/.grok/hooks/`. Grok sends `toolName` and `toolInput`, not
    `tool_name` and `tool_input`.
 7. Test one command in a new Grok session. A session that is open keeps the old hooks.
+8. If a new session says "Hooks loaded with N errors", read `hookLoadErrors` in `grok inspect --json`. Entries from
+   `~/.cursor/hooks.json` do not run. Set `[compat.cursor] hooks = false` to remove the warning.
 
 ## One worker for each task
 
