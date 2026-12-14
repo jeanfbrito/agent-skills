@@ -21,7 +21,7 @@ If your prompt has a Task ID and a Dispatch ID, you are a worker. Ignore this sk
    [profile.md](references/profile.md) and show it with the plan.
 4. Look for a list that is not finished: the newest `.localdev/workflow/plans/*andamento*.md`. If no other live session
    coordinates it, continue it. Run `orca orchestration run-use --id <run_id>` with the Run ID from that file. Then compare
-   `worker-list` and the old messages with the table before you start a worker.
+   `worker-list` and the old messages with the board before you start a worker.
 5. Run `orca agent installed` and `orca account list`. Use only workers that this machine can start.
 
 ## Plan first
@@ -53,6 +53,20 @@ Scale it to the task:
 If a builder finds that the plan is wrong, stop that task, correct its plan and review it again. For a set of similar
 tasks, finish and review the first one before you start the rest.
 
+### A long source
+
+Use this when the list comes from a review, an audit or a backlog with more items than you can plan at once. The user must
+see all the work, not only the first tasks.
+
+1. Write every item to `.localdev/workflow/plans/<date>-<name>-itens.tsv`, before you choose priorities. The columns are
+   `id`, `page`, `title` and `task`, with a tab between them. Use a script to extract the items from the source.
+2. Check each item against the code of today. Put items with the same cause or the same functions in one task. Write the
+   task number in `task`, or `out: <reason>` for an item that is fixed, repeated, forbidden or needs no change.
+3. Make a card for every task, in `A fazer`, in the order of what the user feels first. Do this also
+   for tasks that have no plan yet. Plan them in that order.
+4. Run `python <folder of this skill>/scripts/itens.py <itens.tsv> <kanban folder>`. It names each item with no task. Run
+   it again after each change of the list, and before the final report.
+
 ## Run the list
 
 Each task follows this line: plan, build, review, fix, ready. Work as a line, not as a batch.
@@ -61,10 +75,10 @@ Each task follows this line: plan, build, review, fix, ready. Work as a line, no
   one file only when their plans touch different functions. If only one step depends on another task,
   build now and hold only that step.
 - Each task goes as far as it can without the user. When only the user can give the next step, commit and write in
-  `Open` what the task waits for. Then release the worker and give the slot to the next task.
+  `Falta` what the task waits for. Then release the worker and give the slot to the next task.
 - When all approved tasks run or wait, plan and review the other tasks of the list. A task outside the approved list gets
-  `needs human` and waits for approval.
-- Then give idle workers read-only audits, one for each area, each with a row in the table. The findings go to a list for
+  `Esperando você`.
+- Then give idle workers read-only audits, one for each area, each with a card. The findings go to a list for
   the user. Do not build them without approval. Start no audit after the last task settles.
 - Start each worker, read it, steer it and close it as [workers.md](references/workers.md) describes.
 - Review each delivery as [review.md](references/review.md) describes. A worker's report is not proof.
@@ -77,9 +91,14 @@ Use the reference that the profile names, and read it in the real source, not fr
 plan. If the profile names none and the choice is technical, easy to undo and inside the approved plan, follow your
 recommendation and record it.
 
-Ask the user only in three cases: the reference gives no answer, the answer goes against a limit, or the user must see or
-feel the result. While workers run, do not open a question with options on the screen, because it stops every task. Write
-the question and your recommendation in `Open`, set `needs human` and continue with the rest.
+Ask the user only in three cases:
+
+- The reference gives no answer.
+- The answer goes against a limit.
+- The user must see or feel the result.
+
+While workers run, do not open a question with options on the screen, because it stops every task. Write the question and
+your recommendation in `Falta`, set `Esperando você` and continue with the rest.
 
 ## Messages
 
@@ -98,29 +117,39 @@ so a message that you do not read there is lost to you.
 The loop is a safety net, not the way you receive results. Start it with the first worker.
 Use the `loop` skill, every 10 minutes, with this text: "Ronda da orquestração: siga a seção Round loop da skill orquestrar." In each round:
 
-1. Compare the full `orca orchestration task-list` with the progress table. A finished task with no next step is a lost
+1. Compare the full `orca orchestration task-list` with the board. A finished task with no next step is a lost
    result: read it and start the next step now. If you made tasks with `--deps`, start also what `task-list --ready`
    shows. Do not make a build depend on a review, because a review that finds faults also counts as a success.
 2. Find workers that gave no sign for 30 minutes. Follow "A silent worker" in [workers.md](references/workers.md).
 3. Fill the free slots.
-4. Update the table. If nothing changed, write one short line and stop.
+4. Update the board. If nothing changed, write one short line and stop.
 
-Stop the loop when no worker runs and each task is `ready`, `merged`, `blocked` or `needs human`. Then give the final report.
+Stop the loop when no worker runs and each task is `Pronta`, `Bloqueada` or `Esperando você`. Then give the final report.
 
-## Progress table
+## Board
 
-Keep one `.localdev/workflow/plans/<date>-<name>-andamento.md` for each list. The user watches it as a live board, so
-update it at each change of state.
+The board is a Backlog.md project in `.localdev/kanban`, one for each repository. The user watches it live. Each task is
+a card, and the card number is the number of the task everywhere.
 
-- The first lines give the Run ID, the plan file and the dispatch ID of each running worker with its task and start time.
-  Write them as a plain list. The task table is the only table in the file.
-- Columns: `#`, `Task`, `State`, `Lane`, `Commit`, `Review`, `Check`, `Open`.
-- `State` starts with one of: `waits`, `planning`, `building`, `review`, `fixing`, `needs human`, `blocked`, `ready`,
-  `merged`. `needs human` means that nothing else in the task can continue. `ready` means committed, reviewed and
-  checked as far as possible without the user.
-- Write `Task` and `Open` in the user's language, in words that a person who does not read code understands.
-- The board finds the worker of a card by its title. Start each title with the number from the table: `#5 revisão do
-  plano`, or `#5 #6 ...` for several.
+Run every command with the folder: `BACKLOG_CWD="<repository>/.localdev/kanban" backlog ...`. If the folder does not
+exist, create it as [board.md](references/board.md) shows. That page also has the commands.
+
+- Only you write to the board, one command at a time. Two writes to one card at the same time lose text. Workers report
+  through Orca and never run `backlog`.
+- Statuses: `A fazer`, `Planejando`, `Construindo`, `Revisando`, `Corrigindo`, `Esperando você`, `Bloqueada`, `Pronta`.
+  `Esperando você` means that only the user can give the next step. `Pronta` means committed, reviewed and checked as far
+  as possible without the user. After a merge, the card stays in `Pronta` and `Situação` says `merged`.
+- Change the card at each change of state, before you start the next step.
+- The notes of a card hold the situation of now, one line for each field: `Situação`, `Lane`, `Commit`, `Revisão`,
+  `Checagem`, `Falta`. Replace them. Put history in a comment.
+- Write the title, `Situação` and `Falta` in the user's language, in words that a person who does not read code
+  understands.
+- Set a dependency when a task cannot start before another one. `backlog task list -s "A fazer" --ready --plain` shows
+  what can start.
+- Start each worker title with the number of its card: `#5 revisão do plano`, or `#5 #6 ...` for several.
+
+Keep the run notes in `.localdev/workflow/plans/<date>-<name>-andamento.md`: the Run ID, the plan files and the dispatch ID
+of each running worker with its task. If an app has a queue, add a table with the columns `Map` and `Job`.
 
 ## Who does what
 
@@ -149,7 +178,7 @@ Choose by the task, then by the quota. The profile can change this table.
 
 After each task, add a line to `placar.csv` in the folder of this skill. The columns are date, task type, worker, effort,
 result of the first review (pass, fix, fail) and real faults found. Create it with that header if it does not exist. Read it before you assign a list. If it has five or more tasks of one
-type and disagrees with the table, follow it and tell the user.
+type and disagrees with the board, follow it and tell the user.
 
 ## Limits
 
@@ -168,7 +197,7 @@ type and disagrees with the table, follow it and tell the user.
 Keep the state on disk, not only in your context. From about 60% of the context, keep a handoff section at the end of the
 progress file. It has the decisions with dates, the next step of each task and what you do not know. Update it at each
 change of state. Do not stop to ask for a compaction. After one, read the file again and compare `worker-list` and the old
-messages with the table before you act.
+messages with the board before you act.
 
 ## Final report
 

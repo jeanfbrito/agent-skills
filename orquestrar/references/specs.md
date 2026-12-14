@@ -1,7 +1,7 @@
 # Specs
 
-A worker knows only its spec. Codex and Grok do not load the project skills, hooks or memory, so copy into the spec the
-steps, limits and traps that apply, word for word. Drop the lines that do not apply.
+A worker knows only its spec. Codex and Grok do not load the project skills or memory. Copy into the spec the steps,
+limits and traps that apply, word for word. Drop the lines that do not apply.
 
 A lane does not contain `.localdev/`, because git ignores it. Give the plan as an absolute path that the worker can read, or
 copy its section into the spec.

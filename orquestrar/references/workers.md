@@ -13,9 +13,23 @@ orca orchestration worker-start --environment local --worktree "<workspace>" --t
 - Workspace: use the procedure that the profile gives. With no procedure, use `--worktree new-child --name <short-name>`
   for a builder. A plan review or an audit can use `current`. A lane review runs in the lane.
 - To start several workers, use one shell command, as `orca skills get orchestration --reference
-  references/parallel-start.md` shows. Read every receipt, and write the dispatch ID in the progress file.
+  references/parallel-start.md` shows. Read every receipt, and write the dispatch ID in the run notes.
 - If a start fails, do not repeat it. Read `failedStage` and load `references/recovery-and-cleanup.md` from the same
   guide.
+
+## Hooks of a Grok worker
+
+Grok loads the hooks and the plugins of Claude Code by default. On Windows, Grok runs them in PowerShell, and many fail.
+On one machine, the workers waited for hooks for about 30% of their time.
+
+1. Run `python3 ~/Github/agent-skills/orquestrar/scripts/grok_hooks.py` on the machine of the workers after the first tasks.
+2. If the hooks take more than 10% of the time, or if a hook always fails, show the user the list.
+3. Ask the user before you change `~/.grok/config.toml`. Make a copy of the file first.
+4. To stop the Claude hooks, set `hooks = false` in `[compat.claude]`. This does not stop the plugins.
+5. To stop the plugins, add their names to `disabled` in `[plugins]`.
+6. If a project hook protects something, add it again in `~/.grok/hooks/`. Grok sends `toolName` and `toolInput`, not
+   `tool_name` and `tool_input`.
+7. Test one command in a new Grok session. A session that is open keeps the old hooks.
 
 ## One worker for each task
 
@@ -29,10 +43,10 @@ orca orchestration send --to dispatch:<id> --subject "#5 correções 1" --body-f
 
 After three fix rounds, stop that worker. Start a new one from another provider in the same lane. Its spec has the open
 findings, the state of the branch, the failed attempts and the settled decisions. Give the evidence, not your theory. If
-that worker also fails two rounds, set `blocked`, keep the lane and continue with the other tasks.
+that worker also fails two rounds, set `Bloqueada`, keep the lane and continue with the other tasks.
 
-Before a new worker uses the lane of an old one, confirm that the old one stopped: the receipt of `worker-stop` says so, no
-process works in that folder, and its files do not change for a minute.
+Before a new worker uses the lane of an old one, confirm that the old one stopped. The receipt of `worker-stop` must say so.
+No process can work in that folder, and its files must not change for a minute.
 
 ## Read and answer
 
@@ -48,7 +62,7 @@ Silence, a timeout or `unverifiable` does not prove that a worker stopped.
 
 1. Run `worker-show`. If `observation.agentWait` names a permission prompt, use the command that its escalation shows.
    `approve` works only if the user turned it on, and only for an action inside the plan. Otherwise refuse with
-   `deny --dispatch <id> --prompt <approval_id> --reason "<why and what to do instead>"`, or set `needs human`. Never type
+   `deny --dispatch <id> --prompt <approval_id> --reason "<why and what to do instead>"`, or set `Esperando você`. Never type
    an approval in the terminal.
 2. If it still runs, send a message with the subject `status` and continue with other tasks.
 3. If it gives no sign for two rounds, read its output. An API or network error needs a message to continue. A usage

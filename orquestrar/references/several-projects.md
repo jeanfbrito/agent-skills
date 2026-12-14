@@ -2,10 +2,10 @@
 
 Use this only when two or more projects have active workers. One project needs one coordinator and nothing else.
 
-- **One coordinator for each project**, inside that project, on the machine that has it. It owns its plan, table, lanes
+- **One coordinator for each project**, inside that project, on the machine that has it. It owns its plan, board, lanes
   and workers. Two coordinators never share a checkout.
-- **One channel to the user.** The live board shows all progress tables. The chat that the user talks to collects the
-  `needs human` rows of every project and asks them together, each with a recommendation.
+- **One channel to the user.** The live board shows all boards. The chat that the user talks to collects the
+  `Esperando você` rows of every project and asks them together, each with a recommendation.
 - **The machine is shared, and so are the subscriptions.** The limit of heavy jobs is for the machine, not for the
   project. Before a heavy job, look at what runs (`orca worktree ps`, then the process list). If two projects use one
   machine, divide the slots between their profiles. The two-worker limit for Claude counts all projects.
