@@ -19,6 +19,7 @@ Commit with `git commit -- <paths>`. Put no AI attribution line in the commit.
 If the code does not match this spec, or the plan looks wrong, ask with `orca orchestration ask` and end your turn. Do not
 choose another approach alone. Do not wait for the user in this terminal. Do not wait in a command
 for another worker. Say in one line what you wait for and end your turn.
+Time budget: <N> minutes. When it passes, commit what passes its checks, report the rest as partial and stop.
 A message with the subject "status" gets a one-line answer. Then continue.
 ```
 

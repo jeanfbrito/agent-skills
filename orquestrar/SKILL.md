@@ -122,6 +122,10 @@ Use the `loop` skill, every 10 minutes, with this text: "Orchestration round: fo
    workers: questions, usage limits, network errors, failed hooks, idle or frozen screens. It also finds free slots, the
    same error in several lanes, lost results, cards with no worker and review loops. For `REPEAT`, see "Fix a repeated
    fault" below.
+   It also gives the next step of each card with no worker, and a free agent for it (`NEXT-STEP`). It follows the
+   pipeline plan, plan review, build, two reviews, QA, merge. A reviewer comes from another model than the author, or
+   from a new session. A build waits while another open build holds one of its files. A worker past its time budget
+   gets `OVER-BUDGET`: send it the stop order.
    At the start of the run, also start it in its own terminal with `--watch 120 --coordinator <your handle>`. Then it
    reminds an idle worker of its open task, at most twice, and it sends you its findings when your turn ends. It never
    types into a turn. Do not wait in a command for a worker: end your turn, and the watch or `worker_done` wakes you.

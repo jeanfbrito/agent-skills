@@ -35,10 +35,44 @@ ERROR = re.compile(r'\b(LNK\d{4}|C\d{4}|MSB\d{4})\b')
 ACTIVE = {'planning', 'building', 'reviewing', 'fixing', 'planejando', 'construindo', 'revisando', 'corrigindo'}  # shortcut: Portuguese names of an older board, remove after migration
 DONE = {'ready', 'pronta'}
 IDLE_MIN, FROZEN_MIN, CARD_MIN, LOST_MIN, REPEAT_H = 10, 20, 30, 10, 24
+# Minutes, about twice the 90th percentile of each step in a 404-task run. QA workers are standing roles: no budget.
+BUDGET = {'plan': 40, 'review': 45, 'fix': 50, 'build': 75}
+VERDICT = re.compile(r'\b(PASS|FIX|FAIL)\b')
+
+
+def step_of(title):
+    """The pipeline step of a task title such as '#5 plan review (Grok)'. The order of the tests matters."""
+    t = (title or '').lower()
+    if re.search(r'\bqa\b', t):
+        return 'qa'
+    if re.search(r'revis|review|confer|check|leitor|second|segunda', t):
+        return 'plan-review' if re.search(r'plan', t) else 'review'
+    if re.search(r'plan', t):
+        return 'plan'
+    if re.search(r'fix|corre', t):
+        return 'fix'
+    if re.search(r'constru|build', t):
+        return 'build'
+    return None
+
+
+def agent_of(title):
+    m = re.search(r'\((claude|codex|grok)\b', title or '', re.I)
+    return m[1].lower() if m else None
+
+
+def verdict_of(result):
+    subject = result.get('subject', '') if isinstance(result, dict) else str(result or '')
+    m = VERDICT.search(subject)
+    return m[1] if m else None
 
 
 def iso(s):
-    return datetime.fromisoformat(s.replace('Z', '+00:00')).timestamp() if s else 0
+    """Orca and Backlog.md write UTC, with or without 'Z' ('2026-12-14 13:48:07')."""
+    if not s:
+        return 0
+    d = datetime.fromisoformat(s.replace('Z', '+00:00'))
+    return (d if d.tzinfo else d.replace(tzinfo=timezone.utc)).timestamp()
 
 
 def numbers(title):
@@ -84,6 +118,8 @@ def worker_findings(w, now):
 
 
 def run_findings(workers, tasks, cards, limits, now):
+    tasks = list(tasks)
+    tasks_by_id = {t['id']: t for t in tasks}
     """Findings that need more than one worker: free slots, shared errors, cards with no worker, lost results, review loops."""
     out = []
     count = {}
@@ -102,6 +138,16 @@ def run_findings(workers, tasks, cards, limits, now):
             out.append(finding('shared-error', code, f'{code} in {len(who)} workers: {", ".join(who)}',
                                'Find the cause that the lanes share. Write a check that finds it and run it on every lane. See "Do not wait on a fault" in review.md.'))
     busy_cards = {n for w in workers for n in numbers(w['title'])}
+    for w in workers:
+        t = tasks_by_id.get(w['task'], {})
+        step = step_of(w['title'])
+        m = re.search(r'(?i)time budget:\s*(\d+)', t.get('spec') or '')
+        budget = int(m[1]) if m else BUDGET.get(step)
+        took = (now - iso(t.get('created_at'))) / 60 if t.get('created_at') else 0
+        if w['open'] and budget and took > budget:
+            out.append(finding('over-budget', f"{w['agent']} {w['title']}", f'{took:.0f} min, budget {budget} min',
+                               'Send the stop order: commit what passes its checks, report the rest as partial, then stop. '
+                               'Give the rest to a new worker with a smaller brief.', w.get('terminal')))
     # A worker with no card number in its title, such as 'QA-A (provas)', covers each card whose situation names it.
     names = {re.split(r'\s+\(', w['title'])[0].strip() for w in workers if w['title'] and not numbers(w['title'])}
     busy_cards |= {n for n, c in cards.items() if any(len(x) >= 3 and x in c.get('situation', '') for x in names)}
@@ -122,6 +168,80 @@ def run_findings(workers, tasks, cards, limits, now):
         if c['status'] in ACTIVE and fails.count('FIX') + fails.count('FAIL') >= 3 and fails[-1] != 'PASS':
             out.append(finding('review-loop', f'card {n}', f'{fails.count("FIX") + fails.count("FAIL")} failed reviews',
                                'Give it to another agent or a stronger model, or split it. After one more failure, set Bloqueada with a question for the user.'))
+    steps = next_steps(cards, tasks, workers, limits, busy=busy_cards) if cards else []
+    planned = {x['card'] for x in steps}
+    out = [f for f in out if not (f['kind'] in ('lost-result', 'orphan-card') and f['who'].removeprefix('card ') in planned)]
+    for x in steps:
+        what = {'qa': 'Move it to Ready, so QA takes it.', 'merge': 'Merge it with the procedure of the profile.'}.get(
+            x['step'], f"Start the {x['step']} step with {x['agent']}." if x['agent'] else f"Start the {x['step']} step when a slot is free.")
+        out.append(finding('next-step', f"card {x['card']}", x['why'], what))
+    return out
+
+
+NEXT = {('plan', None): 'plan-review', ('plan', 'PASS'): 'plan-review', ('plan-review', 'PASS'): 'build',
+        ('plan-review', 'FIX'): 'plan', ('plan-review', 'FAIL'): 'plan', ('build', None): 'review', ('build', 'PASS'): 'review',
+        ('fix', None): 'review', ('fix', 'PASS'): 'review', ('review', 'PASS'): 'review', ('review', 'FIX'): 'fix',
+        ('review', 'FAIL'): 'fix', ('qa', 'PASS'): 'merge', ('qa', 'FAIL'): 'fix', ('qa', 'FIX'): 'fix'}
+OPEN_STATUS = ACTIVE | {'to do', 'a fazer'}
+
+
+def next_steps(cards, tasks, workers, limits, builders=('codex', 'grok'), reviews=2, busy=None):
+    """Stage 1 dispatcher, advice only. For each card with no open worker, the next pipeline step and a free agent for it.
+
+    Rules (after orca-ensemble's dispatchPlan): a card is ready when its dependencies are Ready; a reviewer is never an
+    agent that wrote the plan or the code it reviews; a build or fix waits while another open build or fix holds one of
+    its files; a lane needs `reviews` PASS reviews from different agents after its last build or fix. QA takes Ready
+    cards by itself, and a merge stays with the coordinator. Returns a list of dicts: card, step, agent, why."""
+    free = {a: limits.get(a, 0) - sum(w['agent'] == a for w in workers) for a in limits}
+    busy = set(busy or ()) | {n for w in workers for n in numbers(w['title'])}  # also cards that a QA worker covers
+    held = {f for n in busy if n in cards for w in workers if n in numbers(w['title']) and step_of(w['title']) in ('build', 'fix')
+            for f in cards[n].get('files', ())}
+    done = [t for t in tasks if t.get('completed_at')]
+    out = []
+    for n, c in sorted(cards.items(), key=lambda kv: int(kv[0])):
+        if c['status'] not in OPEN_STATUS or n in busy:
+            continue
+        hist = sorted((t for t in done if n in numbers(t.get('task_title')) and step_of(t.get('task_title'))),
+                      key=lambda t: iso(t['completed_at']))
+        if not hist:
+            if c['status'] in ('to do', 'a fazer') and all(cards.get(d, {}).get('status') in DONE for d in c.get('deps', ())):
+                step, why, authors, reviewed = 'plan', 'no task yet, dependencies are Ready', set(), set()
+            else:
+                continue
+        else:
+            last = hist[-1]
+            ls, lv = step_of(last['task_title']), verdict_of(last.get('result'))
+            step = NEXT.get((ls, lv))
+            if not step:
+                continue
+            why = f"{last['task_title']} ended {lv or 'without a verdict'} ({last['id']})"
+            since = [t for t in hist if step_of(t['task_title']) in ('build', 'fix')]
+            reviewed = set()
+            authors = {agent_of(t['task_title']) for t in hist if step_of(t['task_title']) in ('plan', 'build', 'fix')} - {None}
+            if step == 'review' and ls == 'fix' and re.search(r'(?i)\bqa\b|integra', last['task_title'] + ' ' + c.get('situation', '')):
+                step = 'qa'  # a fix for a QA failure goes back to QA
+            if step == 'review':
+                after = [t for t in hist if not since or iso(t['completed_at']) > iso(since[-1]['completed_at'])]
+                passed = {agent_of(t['task_title']) for t in after if step_of(t['task_title']) == 'review' and verdict_of(t.get('result')) == 'PASS'}
+                if len(passed) >= reviews:
+                    step = 'qa'
+                reviewed = passed  # a second review comes from another agent, or another session of the first reviewer
+        if step in ('qa', 'merge'):
+            out.append(dict(card=n, step=step, agent=None, why=why))
+            continue
+        if step in ('build', 'fix') and held & set(c.get('files', ())):
+            out.append(dict(card=n, step=step, agent=None, why=why + '; waits: an open build holds ' + ', '.join(sorted(held & set(c['files'])))))
+            continue
+        pool = [a for a in builders if free.get(a, 0) > 0]
+        if step in ('review', 'plan-review'):
+            pool.sort(key=lambda a: 2 if a in authors else 1 if a in reviewed else 0)  # the author's model comes last
+            if pool and (pool[0] in authors or pool[0] in reviewed):
+                why += f'; {pool[0]} wrote it, so use a new {pool[0]} session'
+        if step in ('fix', 'plan'):
+            pool.sort(key=lambda a: a not in authors)  # the author fixes its own code or plan first
+        if pool:
+            free[pool[0]] -= 1
+        out.append(dict(card=n, step=step, agent=pool[0] if pool else None, why=why + ('' if pool else '; no free slot for it')))
     return out
 
 
@@ -137,7 +257,7 @@ def remember(state, found, now):
         f['minutes'] = int((now - first) // 60)
         new[f['key']] = dict(kind=f['kind'], first=first, evidence=f['evidence'])
         n = 1 + sum(h['kind'] == f['kind'] for h in hist)
-        f['repeat'] = n if n >= 2 and f['kind'] != 'free-slot' else 0
+        f['repeat'] = n if n >= 2 and f['kind'] not in ('free-slot', 'next-step', 'over-budget') else 0
     return dict(current=new, history=hist, checked=now)
 
 
@@ -151,9 +271,14 @@ def read_cards(folder):
         v = {m[1]: m[2].strip().strip('\'"') for m in re.finditer(r'^(\w+):[ ]*(.*)$', head, re.M)}
         rev = re.search(r'^(?:Review|Revisão):\s*(.*)$', s, re.M)
         sit = re.search(r'^(?:Progress|Situação):\s*(.*)$', s, re.M)
+        dm = re.search(r'^dependencies:(.*(?:\n[ ]+- .*)*)', head, re.M)
+        deps = re.findall(r'(\d+)', dm[1]) if dm else []
+        fm = re.search(r'(?:Files|Arquivos):\s*(.+?)(?:\.\s+[A-Z]|$)', s, re.M)  # shortcut: Arquivos is the Portuguese name of an older board, remove after migration
+        files = [re.sub(r':\d+$', '', x.strip()) for x in fm[1].split(';') if x.strip()] if fm else []
         if 'id' in v:
             cards[re.search(r'\d+', v['id'])[0]] = dict(status=v.get('status', '').lower(), updated=iso(v.get('updated_date') or v.get('created_date')),
-                                                        review=rev[1] if rev else '', situation=sit[1] if sit else '')
+                                                        review=rev[1] if rev else '', situation=sit[1] if sit else '',
+                                                        deps=deps, files=files)
     return cards
 
 
@@ -301,7 +426,35 @@ def test():
     cards['4'] = dict(status='corrigindo', updated=now - 7200, review='', situation='fixed, back to QA-A')
     tasks = [dict(id='task_9', task_title='#3 fix round 1', completed_at=datetime.fromtimestamp(now - 3000, timezone.utc).isoformat())]
     kinds = sorted((x['kind'], x['who']) for x in run_findings(ws, tasks, cards, {'claude': 3, 'grok': 1}, now))
-    assert kinds == [('free-slot', 'grok'), ('lost-result', 'card 3'), ('orphan-card', 'card 9'), ('review-loop', 'card 9'), ('shared-error', 'LNK1120')], kinds
+    assert kinds == [('free-slot', 'grok'), ('next-step', 'card 3'), ('next-step', 'card 7'), ('orphan-card', 'card 9'), ('review-loop', 'card 9'), ('shared-error', 'LNK1120')], kinds
+    # dispatcher
+    T = lambda i, title, v, m: dict(id=i, task_title=title, result={'subject': v} if v else None,
+                                    completed_at=datetime.fromtimestamp(now - m * 60, timezone.utc).isoformat())
+    cards2 = {'1': dict(status='to do', deps=['2'], files=[]), '2': dict(status='ready', deps=[], files=[]),
+              '3': dict(status='planning', deps=[], files=[]), '4': dict(status='reviewing', deps=[], files=['A.cpp']),
+              '5': dict(status='fixing', deps=[], files=['B.cpp']), '6': dict(status='building', deps=[], files=['B.cpp']),
+              '7': dict(status='reviewing', deps=[], files=[]), '8': dict(status='to do', deps=['3'], files=[])}
+    tasks2 = [T('t1', '#3 plan (Grok)', None, 50), T('t2', '#3 plan review (Codex)', 'FIX: two gaps', 40),
+              T('t3', '#4 build (Codex)', None, 30), T('t4', '#4 lane review (Grok)', 'PASS card 4', 20),
+              T('t5', '#5 build (Grok)', None, 30), T('t6', '#5 lane review (Codex)', 'FIX: 3 findings', 10),
+              T('t7', '#7 build (Grok)', None, 30), T('t8', '#7 lane review (Codex)', 'PASS', 20), T('t9', '#7 review (Claude)', 'PASS 4 nits', 10)]
+    ws2 = [dict(agent='grok', title='#6 build (Grok)', task='x', open=True, screen=[], quiet_s=0)]
+    got = {x['card']: (x['step'], x['agent']) for x in next_steps(cards2, tasks2, ws2, {'codex': 2, 'grok': 3})}
+    assert got == {'1': ('plan', 'codex'), '3': ('plan', 'grok'), '4': ('review', 'grok'), '5': ('fix', None), '7': ('qa', None)}, got
+    assert '8' not in got  # its dependency 3 is not Ready
+    qa_fix = next_steps({'9': dict(status='fixing', deps=[], files=[], situation='fixed, back to QA-A')},
+                        [T('q1', '#9 integrated build fix (Grok)', 'PASS', 5)], [], {'grok': 1})
+    assert [(x['step'], x['agent']) for x in qa_fix] == [('qa', None)], qa_fix
+    assert next_steps({'9': dict(status='fixing', deps=[], files=[])}, [T('q1', '#9 fix (Grok)', None, 5)], [], {'grok': 1}, busy={'9'}) == []
+    assert next(x for x in next_steps(cards2, tasks2, ws2, {'codex': 2, 'grok': 3}) if x['card'] == '5')['why'].endswith('holds B.cpp')
+    assert step_of('#19 conferência do plano v2 (Grok)') == 'plan-review' and step_of('#10c correção do QA (Codex)') == 'qa'
+    assert step_of('#28 fix round 1') == 'fix' and agent_of('#4 lane review (Grok)') == 'grok'
+    # time budget: a build open for 80 minutes passes the 75-minute default
+    wb = [dict(agent='codex', title='#9 build (Codex)', task='tb', open=True, screen=[], quiet_s=0, terminal='term_b')]
+    tb = [dict(id='tb', task_title='#9 build (Codex)', created_at=datetime.fromtimestamp(now - 80 * 60, timezone.utc).strftime('%Y-%m-%d %H:%M:%S'))]
+    assert [f['kind'] for f in run_findings(wb, tb, {}, {}, now)] == ['over-budget']
+    tb[0]['spec'] = 'Time budget: 120 minutes.'
+    assert run_findings(wb, tb, {}, {}, now) == []
     f1 = finding('idle', 'qa', 'x', 'y', terminal='term_q')
     f2 = finding('lost-result', 'card 3', 'x', 'y')
     sends, sw = plan_sends([f1, f2], {}, False, now)
