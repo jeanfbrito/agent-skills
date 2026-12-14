@@ -126,8 +126,8 @@ Use the `loop` skill, every 10 minutes, with this text: "Orchestration round: fo
    pipeline plan, plan review, build, two reviews, QA, merge. A reviewer comes from another model than the author, or
    from a new session. A build waits while another open build holds one of its files. A worker past its time budget
    gets `OVER-BUDGET`: send it the stop order.
-   After 3 failed reviews or QA runs, the next fix or plan goes to Claude Opus in a new session, with the findings of
-   every failed round. Start an extra Claude worker when no slot is free. When Opus also fails twice, set the card to
+   After 3 failed reviews or QA runs, the next fix or plan goes to Claude Opus in a new session. Give it the
+   findings of every failed round. Start an extra Claude worker when no slot is free. When Opus also fails twice, set the card to
    `Blocked` with a question for the user.
    At the start of the run, also start it in its own terminal with `--watch 120 --coordinator <your handle>`. Then it
    reminds an idle worker of its open task, at most twice, and it sends you its findings when your turn ends. It never
