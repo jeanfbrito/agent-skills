@@ -122,6 +122,8 @@ Use the `loop` skill, every 10 minutes, with this text: "Ronda da orquestração
    shows. Do not make a build depend on a review, because a review that finds faults also counts as a success.
 2. Find workers that gave no sign for 30 minutes. Follow "A silent worker" in [workers.md](references/workers.md).
 3. Fill the free slots.
+   A worker that waits for another one for more than 10 minutes counts as free. A failed integration drops only the lane
+   that causes it. See "Do not wait on a fault" in [review.md](references/review.md).
 4. Update the board. If nothing changed, write one short line and stop.
 
 Stop the loop when no worker runs and each task is `Pronta`, `Bloqueada` or `Esperando você`. Then give the final report.

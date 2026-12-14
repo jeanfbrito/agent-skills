@@ -48,3 +48,18 @@ evidence. This stops endless rounds on code that did not change.
 Merge one lane at a time, with the procedure of the repository. Run the check on the result after each one, because two
 lanes that pass alone can fail together. Merge a shared interface before the lanes that use it. For a conflict, read both
 sides: to keep one side whole can drop a fix.
+
+## 6. Do not wait on a fault
+
+One fault must not stop the other work. Recover in the same round, without the user.
+
+- **The integrated build or test fails.** Find the lane that causes it: build without the newest lanes, or add the lanes
+  one at a time. Take that lane out, set its card to `Corrigindo` with the error, and send it to its builder. Build the
+  other lanes again and continue. Do not wait for the fix.
+- **Merge each lane that passes.** Do not hold a lane that passed until the whole group passes.
+- **The same fault comes back in several lanes.** A rule is missing, and the fault is not in one lane. Write a check
+  that finds it, run it on the target and on every lane, and tell each builder.
+- **A worker waits for another worker for more than 10 minutes.** Give it other work that it can stop, such as a
+  review or an audit. Tell it to go back to the first task when the wait ends.
+- **A check fails twice with the same error and no code changed.** The cause is the tool or the machine. Fix or replace
+  the tool. Do not send the lane back.
