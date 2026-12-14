@@ -36,6 +36,7 @@ ACTIVE = {'planning', 'building', 'reviewing', 'fixing', 'planejando', 'construi
 DONE = {'ready', 'pronta'}
 IDLE_MIN, FROZEN_MIN, CARD_MIN, LOST_MIN, REPEAT_H = 10, 20, 30, 10, 24
 # Minutes, about twice the 90th percentile of each step in a 404-task run. QA workers are standing roles: no budget.
+ESCALATE = 3  # failed reviews or QA runs after which the next fix or plan goes to Claude Opus
 BUDGET = {'plan': 40, 'review': 45, 'fix': 50, 'build': 75}
 VERDICT = re.compile(r'\b(PASS|FIX|FAIL)\b')
 
@@ -167,7 +168,7 @@ def run_findings(workers, tasks, cards, limits, now):
         fails = re.findall(r'\b(FIX|FAIL|PASS)\b', c.get('review', ''))
         if c['status'] in ACTIVE and fails.count('FIX') + fails.count('FAIL') >= 3 and fails[-1] != 'PASS':
             out.append(finding('review-loop', f'card {n}', f'{fails.count("FIX") + fails.count("FAIL")} failed reviews',
-                               'Give it to another agent or a stronger model, or split it. After one more failure, set Bloqueada with a question for the user.'))
+                               'Give the next fix to Claude Opus in a new session, with the findings of every failed round. A card that Opus also fails twice goes to Blocked with a question for the user.'))
     steps = next_steps(cards, tasks, workers, limits, busy=busy_cards) if cards else []
     planned = {x['card'] for x in steps}
     out = [f for f in out if not (f['kind'] in ('lost-result', 'orphan-card') and f['who'].removeprefix('card ') in planned)]
@@ -237,6 +238,10 @@ def next_steps(cards, tasks, workers, limits, builders=('codex', 'grok'), review
             pool.sort(key=lambda a: 2 if a in authors else 1 if a in reviewed else 0)  # the author's model comes last
             if pool and (pool[0] in authors or pool[0] in reviewed):
                 why += f'; {pool[0]} wrote it, so use a new {pool[0]} session'
+        failed = sum(verdict_of(t.get('result')) in ('FIX', 'FAIL') for t in hist)
+        if step in ('fix', 'plan') and failed >= ESCALATE:
+            out.append(dict(card=n, step=step, agent='claude', why=why + f'; {failed} failed rounds, so Claude Opus takes it (an extra worker if no slot)'))
+            continue
         if step in ('fix', 'plan'):
             pool.sort(key=lambda a: a not in authors)  # the author fixes its own code or plan first
         if pool:
@@ -446,6 +451,8 @@ def test():
                         [T('q1', '#9 integrated build fix (Grok)', 'PASS', 5)], [], {'grok': 1})
     assert [(x['step'], x['agent']) for x in qa_fix] == [('qa', None)], qa_fix
     assert next_steps({'9': dict(status='fixing', deps=[], files=[])}, [T('q1', '#9 fix (Grok)', None, 5)], [], {'grok': 1}, busy={'9'}) == []
+    loop = [T(f'l{i}', f'#9 lane review (Codex)', 'FIX', 40 - i) for i in range(3)]
+    assert [(x['step'], x['agent']) for x in next_steps({'9': dict(status='fixing', deps=[], files=[])}, loop, [], {'grok': 1})] == [('fix', 'claude')]
     assert next(x for x in next_steps(cards2, tasks2, ws2, {'codex': 2, 'grok': 3}) if x['card'] == '5')['why'].endswith('holds B.cpp')
     assert step_of('#19 conferência do plano v2 (Grok)') == 'plan-review' and step_of('#10c correção do QA (Codex)') == 'qa'
     assert step_of('#28 fix round 1') == 'fix' and agent_of('#4 lane review (Grok)') == 'grok'
