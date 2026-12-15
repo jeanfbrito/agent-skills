@@ -47,7 +47,7 @@ Repository: <path>. The area: <area path>. Find faults in the files of this area
 to follow a call, and report a fault there only when the area causes it.
 Do sections 1 to 3 of the instructions in this file: <newest
 ~/.claude/plugins/cache/ponytail/ponytail/*/skills/ponytail-audit/SKILL.md>. Do not write its section 4 text.
-Write only this JSON to <git dir>/inspection-report-<k>.json:
+Write only this JSON to <$(git rev-parse --absolute-git-dir)>/inspection-report-<k>.json:
 {"findings": [{"group": "must|should|nice", "size": "small|medium|large", "file": "path from the repository root", "line": 12,
   "title": "the claim in one line", "case": "input or state -> wrong result", "fix": "the smallest fix"}]}
 size is the work of the fix: small is under an hour, large is more than a day.
@@ -73,7 +73,8 @@ Your final message: the number of findings in each group, nothing more.
   or one for each group of rows with one cause. Put the case and the fix of the row in the ticket.
 - `drop`: nothing more. Later inspections do not report it again.
 
-After you fix or ticket a row, run `inspection.py decide <id> done`. A `done` row is never acted on again.
+After you fix or ticket a row, run `inspection.py decide <id> done`. A `done` row is never acted on again, and later
+inspections do not report a ticketed row again.
 
 Then report: the rows fixed (with commits), the tickets (with keys), the rows dropped, and the areas not covered.
 
