@@ -137,9 +137,10 @@ def main(a):
     elif a.cmd == 'round':
         if a.area not in st['areas']:
             sys.exit(f'{a.area} is not an area of this inspection')
-        if getattr(a, 'failed', False):  # the audit failed twice: close the area with no findings, and say so in list
+        failed = getattr(a, 'failed', False)
+        st['failed'] = [y for y in st.get('failed', []) if y != a.area] + ([a.area] if failed else [])  # once, and only while it is true
+        if failed:  # the audit failed twice: close the area with no findings, and say so in list
             st['findings'][a.area] = []
-            st.setdefault('failed', []).append(a.area)
         else:
             st['findings'][a.area] = read_report(a.file)
             pathlib.Path(a.file).unlink()  # used once: a later missing report is refused, not read again
@@ -311,6 +312,15 @@ def test():
                 run(cmd='start', area=['b'], rounds=None, new=False)
                 assert load('inspection.json', None)['areas'] == ['b']
             check('10 a finished inspection allows start', f10)
+
+            def f11():  # an area audited again after a failure is no longer listed as not audited
+                run(cmd='start', area=['x', 'y'], rounds=None, new=True)
+                run(cmd='round', area='x', file=None, failed=True)
+                run(cmd='round', area='x', file=None, failed=True)
+                r.write_text(json.dumps({'findings': []}))
+                run(cmd='round', area='x', file=str(r))
+                assert load('inspection.json', None).get('failed', []) == [], load('inspection.json', None)
+            check('11 a failed area audited again leaves the list', f11)
 
             for bad in ('{"findings": [{"group": "major"}]}', '{"findings": [{"group": "must", "size": "huge"}]}', 'none'):
                 r.write_text(bad)
