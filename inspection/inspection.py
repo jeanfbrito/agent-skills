@@ -49,7 +49,7 @@ def key(f):
     return f"{f.get('file')}|{' '.join(str(f.get('title', '')).lower().split())}"
 
 
-def plan(files, max_lines):
+def plan(files, max_lines, depth=1):
     """[(area, files, lines)]: top folders, and the subfolders of a folder above max_lines. An area that ends in '*'
     holds only the files directly in that folder, so no two areas overlap."""
     def split(paths, depth):
@@ -63,7 +63,7 @@ def plan(files, max_lines):
             deeper = any(len(p.split('/')) > depth + 1 for p, _ in items)
             out += split(items, depth + 1) if lines > max_lines and deeper and not area.endswith('*') else [(area, len(items), lines)]
         return out
-    return split(files, 1)
+    return split(files, depth)
 
 
 def read_report(path):
@@ -105,13 +105,16 @@ def triage(st, drops):
 def main(a):
     if a.cmd == 'plan':
         files = []
-        top = git('rev-parse', '--show-toplevel')
-        for p in git('ls-files', '--full-name').splitlines():  # repository paths, also when run in a subfolder
+        top, prefix = git('rev-parse', '--show-toplevel'), git('rev-parse', '--show-prefix').strip('/')
+        for p in filter(None, git('ls-files', '-z', '--full-name').split('\0')):  # -z: no quoting of non-ASCII names
             try:
-                files.append((p, sum(1 for _ in open(os.path.join(top, p), errors='replace'))))
+                with open(os.path.join(top, p), 'rb') as fh:
+                    data = fh.read()
             except OSError:
-                pass
-        for area, n, lines in plan(files, a.max_lines):
+                continue
+            if b'\0' not in data[:8192]:  # a binary file holds no code to audit
+                files.append((p, data.count(b'\n')))
+        for area, n, lines in plan(files, a.max_lines, len(prefix.split('/')) if prefix else 1):  # from the folder you are in
             print(f'{lines:7} lines {n:5} files  {area}')
         return
     if a.cmd == 'start':
@@ -220,14 +223,28 @@ def test():
                 git('add', '-A')
                 import contextlib, io
                 out = io.StringIO()
-                os.chdir(pathlib.Path(d, 'src'))
+                os.chdir(pathlib.Path(d, 'src', 'api'))
                 try:
                     with contextlib.redirect_stdout(out):
                         run(cmd='plan', max_lines=4000)
                 finally:
                     os.chdir(d)
-                assert out.getvalue().split()[-1] == 'src', out.getvalue()  # the old code printed 'api'
+                assert out.getvalue().split() == ['1', 'lines', '1', 'files', 'src/api'], out.getvalue()  # not all of src
             check('4 plan paths are repository paths', f4)
+
+            def f5():  # a binary file counts no lines, and a non-ASCII name still counts
+                pathlib.Path(d, 'img').mkdir()
+                pathlib.Path(d, 'img', 'a.bin').write_bytes(b'\0\n' * 50000)
+                pathlib.Path(d, 'café').mkdir()
+                pathlib.Path(d, 'café', 'x.py').write_text('x\n')
+                git('add', '-A')
+                import contextlib, io
+                out = io.StringIO()
+                with contextlib.redirect_stdout(out):
+                    run(cmd='plan', max_lines=4000)
+                areas = [line.split()[-1] for line in out.getvalue().splitlines()]
+                assert 'café' in areas and 'img' not in areas, out.getvalue()
+            check('5 plan skips binary files and reads any name', f5)
 
             for bad in ('{"findings": [{"group": "major"}]}', '{"findings": [{"group": "must", "size": "huge"}]}', 'none'):
                 r.write_text(bad)
