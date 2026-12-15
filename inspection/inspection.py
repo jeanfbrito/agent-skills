@@ -141,6 +141,7 @@ def main(a):
             st.setdefault('failed', []).append(a.area)
         else:
             st['findings'][a.area] = read_report(a.file)
+            pathlib.Path(a.file).unlink()  # used once: a later missing report is refused, not read again
         st['done'] = [x for x in st['done'] if x != a.area] + [a.area]
         save('inspection.json', st)
         print(f"{a.area}: {len(st['findings'][a.area])} findings; {len(st['done'])} of {len(st['areas'])} areas covered")
@@ -207,6 +208,7 @@ def test():
             run(cmd='round', area='a', file=str(r))
             run(cmd='decide', id=1, what='drop', reason='by design')
             run(cmd='start', area=['a'], rounds=None, new=True)  # a new inspection keeps the drop
+            r.write_text('{"findings": [{"group": "must", "size": "small", "file": "a.py", "title": "x"}, {"group": "nit"}]}')
             run(cmd='round', area='a', file=str(r))
             assert [f.get('title') for f in triage(load('inspection.json', None), load('inspection-drops.json', {}))] == [None]
             def f1():  # drop 1 then fix 3, in one answer: #3 is still the same row
@@ -279,6 +281,7 @@ def test():
             check('7 a changed drop leaves the drops', f7)
 
             def f8():  # start again by mistake, for example after a context reset: the rounds stay
+                r.write_text(json.dumps({'findings': []}))
                 run(cmd='start', area=['a'], rounds=None, new=True)
                 run(cmd='round', area='a', file=str(r))
                 try:
@@ -288,6 +291,17 @@ def test():
                     assert '--new' in str(e), e
                 assert load('inspection.json', None)['done'] == ['a']
             check('8 start keeps an inspection in progress', f8)
+
+            def f9():  # a report is used once: a missing report later is refused, not read from an old batch
+                r.write_text(json.dumps({'findings': []}))
+                run(cmd='start', area=['a', 'b'], rounds=None, new=True)
+                run(cmd='round', area='a', file=str(r))
+                try:
+                    run(cmd='round', area='b', file=str(r))
+                    assert False, 'read an old report'
+                except SystemExit as e:
+                    assert 'run the audit of this area again' in str(e), e
+            check('9 a report is read once', f9)
 
             for bad in ('{"findings": [{"group": "major"}]}', '{"findings": [{"group": "must", "size": "huge"}]}', 'none'):
                 r.write_text(bad)
