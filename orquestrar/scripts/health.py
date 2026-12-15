@@ -21,6 +21,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import time
 from datetime import datetime, timezone
 
@@ -119,9 +120,9 @@ def worker_findings(w, now):
 
 
 def run_findings(workers, tasks, cards, limits, now, builders=('codex', 'grok')):
+    """Findings that need more than one worker: free slots, shared errors, cards with no worker, lost results, review loops."""
     tasks = list(tasks)
     tasks_by_id = {t['id']: t for t in tasks}
-    """Findings that need more than one worker: free slots, shared errors, cards with no worker, lost results, review loops."""
     out = []
     count = {}
     for w in workers:
@@ -223,10 +224,11 @@ def next_steps(cards, tasks, workers, limits, builders=('codex', 'grok'), review
                 step = 'qa'  # a fix for a QA failure goes back to QA
             if step == 'review':
                 after = [t for t in hist if not since or iso(t['completed_at']) > iso(since[-1]['completed_at'])]
-                passed = {agent_of(t['task_title']) for t in after if step_of(t['task_title']) == 'review' and verdict_of(t.get('result')) == 'PASS'}
-                if len(passed) >= reviews:
+                passed = [agent_of(t['task_title']) for t in after if step_of(t['task_title']) == 'review' and verdict_of(t.get('result')) == 'PASS']
+                passed = [x for x in passed if x]  # a title with no agent, such as a send-back fix that names a review, is no reviewer
+                if len(passed) >= reviews:  # tasks, not agents: a second session of the same model counts
                     step = 'qa'
-                reviewed = passed  # a second review comes from another agent, or another session of the first reviewer
+                reviewed = set(passed)
         if step in ('qa', 'merge'):
             out.append(dict(card=n, step=step, agent=None, why=why))
             continue
@@ -307,8 +309,25 @@ def make_orca(a):
     def orca(*args, timeout=60):
         env = ['--environment', a.environment] if a.environment else []
         r = subprocess.run([exe, *args, *env, '--json'], capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=timeout, stdin=subprocess.DEVNULL)
+        if r.returncode or not r.stdout.strip():
+            raise RuntimeError(f'orca {args[0]} {args[1]}: ' + (r.stderr.strip() or r.stdout.strip() or f'exit {r.returncode}')[:300])
         return json.loads(r.stdout)['result']
     return orca
+
+
+def load(path):
+    """The state file, or {} when it is missing or broken (a process killed during a write)."""
+    try:
+        return json.loads(pathlib.Path(path).read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        return {}
+
+
+def save(path, state):
+    tmp = pathlib.Path(str(path) + '.tmp')
+    tmp.parent.mkdir(parents=True, exist_ok=True)
+    tmp.write_text(json.dumps(state, ensure_ascii=False, indent=1), encoding='utf-8')
+    os.replace(tmp, path)  # a kill during the write leaves the old file whole
 
 
 def collect(a, orca=None):
@@ -344,11 +363,11 @@ def collect(a, orca=None):
             found.append(finding('disk', drive, f'{free:.0f} GB free, minimum {need} GB',
                                  'Stop new builds. Remove build folders of merged lanes and old logs until the space is above the minimum.'))
     state_file = pathlib.Path(a.state)
-    old = json.loads(state_file.read_text(encoding='utf-8')) if state_file.exists() else {}
+    old = load(state_file)
     state = remember(old, found, now)
-    state_file.parent.mkdir(parents=True, exist_ok=True)
     state['sweep'] = old.get('sweep', {})
-    state_file.write_text(json.dumps(state, ensure_ascii=False, indent=1), encoding='utf-8')
+    state['dispatched'] = old.get('dispatched', {})
+    save(state_file, state)
     return found, workers
 
 
@@ -490,13 +509,14 @@ def watch(a):
             found, workers = collect(a, orca)
             screen = orca('terminal', 'read', '--terminal', a.coordinator)['terminal']['tail']
             idle = not BUSY.search('\n'.join(last_lines(screen)))
-            state = json.loads(state_file.read_text(encoding='utf-8'))
-            sends, state['sweep'] = plan_sends(found, state.get('sweep', {}), idle, time.time())
+            state = load(state_file)
+            tell = [f for f in found if not (a.dispatch and f['kind'] == 'next-step' and f.get('step') in DISPATCH and f.get('agent'))]  # the watch starts these itself
+            sends, state['sweep'] = plan_sends(tell, state.get('sweep', {}), idle, time.time())
             for terminal, text in sends:
                 orca('terminal', 'send', '--terminal', terminal or a.coordinator, '--enter', '--text', text)
-            state_file.write_text(json.dumps(state, ensure_ascii=False, indent=1), encoding='utf-8')  # before dispatch: a failed start must not lose the reminder state
+            save(state_file, state)  # before dispatch: a failed start must not lose the reminder state
             started = dispatch(a, orca, found, state, time.time())
-            state_file.write_text(json.dumps(state, ensure_ascii=False, indent=1), encoding='utf-8')
+            save(state_file, state)
             print(time.strftime('%H:%M'), f'{len(workers)} workers, {len(found)} findings, {len(sends)} sent, {started} started', flush=True)
         except Exception as e:  # one failed pass must not stop the watch
             print(time.strftime('%H:%M'), 'pass failed:', e, flush=True)
@@ -525,6 +545,18 @@ def test():
     kinds = sorted((x['kind'], x['who']) for x in run_findings(ws, tasks, cards, {'claude': 3, 'grok': 1}, now))
     assert kinds == [('free-slot', 'grok'), ('next-step', 'card 3'), ('next-step', 'card 7'), ('orphan-card', 'card 9'), ('review-loop', 'card 9'), ('shared-error', 'LNK1120')], kinds
     # dispatcher
+    two = [dict(id='b', task_title='#9 build (Grok)', result=None, completed_at=datetime.fromtimestamp(now - 3000, timezone.utc).isoformat())] + [
+        dict(id=i, task_title=t, result={'subject': 'PASS'}, completed_at=datetime.fromtimestamp(now - m, timezone.utc).isoformat())
+        for i, t, m in (('r1', '#9 lane review (Claude)', 2000), ('r2', '#9 lane review (Claude)', 1000))]
+    assert next_steps({'9': dict(status='reviewing', deps=[], files=[])}, two, [], {'claude': 1})[0]['step'] == 'qa'  # no endless review
+    two[2]['task_title'] = '#9 Grok attempt: Codex review FIX'
+    assert next_steps({'9': dict(status='reviewing', deps=[], files=[])}, two, [], {'claude': 1})[0]['step'] == 'review'  # no agent, no reviewer
+    with tempfile.TemporaryDirectory() as d:
+        f = pathlib.Path(d, 'h.json')
+        f.write_text('{"current": {')  # killed during a write
+        assert load(f) == {}
+        save(f, {'x': 1})
+        assert load(f) == {'x': 1} and not pathlib.Path(d, 'h.json.tmp').exists()
     T = lambda i, title, v, m: dict(id=i, task_title=title, result={'subject': v} if v else None,
                                     completed_at=datetime.fromtimestamp(now - m * 60, timezone.utc).isoformat())
     cards2 = {'1': dict(status='to do', deps=['2'], files=[]), '2': dict(status='ready', deps=[], files=[]),
@@ -546,7 +578,6 @@ def test():
     loop = [T(f'l{i}', f'#9 lane review (Codex)', 'FIX', 40 - i) for i in range(3)]
     assert [(x['step'], x['agent']) for x in next_steps({'9': dict(status='fixing', deps=[], files=[])}, loop, [], {'grok': 1})] == [('fix', 'claude')]
     assert next_steps({'1': dict(status='to do', deps=[], files=[])}, [], [], {'claude': 1, 'codex': 1}, ('claude', 'codex'))[0]['agent'] == 'claude'
-    import tempfile
     with tempfile.TemporaryDirectory() as d:
         pathlib.Path(d, '2026-12-14-card-7-16-v5.md').write_text('plan')
         pathlib.Path(d, '2026-12-14-card-7-review3-grok.md').write_text('review')
