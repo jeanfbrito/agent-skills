@@ -93,9 +93,10 @@ def triage(st, drops):
     for area in st['done']:
         for f in st['findings'].get(area, []):
             k = key(f)
-            if (k not in drops or k in st['decisions']) and k not in seen:  # dropped in this inspection: keep its id
-                seen[k] = dict(f, area=area)
-    rows = sorted(seen.values(), key=lambda f: (GROUPS.index(f['group']), SIZES.index(f['size'])))
+            rank = (GROUPS.index(f['group']), SIZES.index(f['size']))
+            if (k not in drops or k in st['decisions']) and (k not in seen or rank < seen[k][0]):  # keep the most severe copy
+                seen[k] = (rank, dict(f, area=area))
+    rows = [f for _, f in sorted(seen.values(), key=lambda x: x[0])]
     for i, f in enumerate(rows, 1):
         f['id'] = i
         f['decision'] = st['decisions'].get(key(f), '')
@@ -189,6 +190,13 @@ def test():
     def f6():
         assert cell('a | b\nc') == 'a \\| b c', cell('a | b\nc')
     check('6 table cells escaped', f6)
+
+    def f13():  # the same finding in two areas: the merged row keeps the most severe copy
+        st3 = dict(done=['a', 'b'], decisions={}, findings={'a': [dict(group='nice', size='small', file='x.py', title='T')],
+                                                           'b': [dict(group='must', size='small', file='x.py', title='T')]})
+        rows = triage(st3, {})
+        assert [(f['group'], f['area']) for f in rows] == [('must', 'b')], rows
+    check('13 a duplicate keeps the most severe copy', f13)
     assert plan([('a/x.py', 10), ('b/c/y.py', 900), ('b/d/z.py', 900), ('r.md', 5)], 1000) == \
         [('*', 1, 5), ('a', 1, 10), ('b/c', 1, 900), ('b/d', 1, 900)]
     st = dict(done=['a', 'b'], decisions={}, findings={
