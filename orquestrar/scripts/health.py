@@ -285,7 +285,11 @@ def read_cards(folder):
         fm = re.search(r'(?:Files|Arquivos):\s*(.+?)(?:\.\s+[A-Z]|$)', s, re.M)  # shortcut: Arquivos is the Portuguese name of an older board, remove after migration
         files = [re.sub(r':\d+$', '', x.strip()) for x in fm[1].split(';') if x.strip()] if fm else []
         if 'id' in v:
-            cards[re.search(r'\d+', v['id'])[0]] = dict(status=v.get('status', '').lower(), updated=iso(v.get('updated_date') or v.get('created_date')),
+            try:
+                updated = iso(v.get('updated_date') or v.get('created_date'))
+            except ValueError:  # a hand-edited date must not stop every pass; the card counts as old
+                updated = 0
+            cards[re.search(r'\d+', v['id'])[0]] = dict(status=v.get('status', '').lower(), updated=updated,
                                                         review=rev[1] if rev else '', situation=sit[1] if sit else '',
                                                         deps=deps, files=files, lane=lane[1].strip() if lane else '',
                                                         title=' '.join((tm[1] or tm[2] or '').split()).strip('\'"') if tm else '')
@@ -410,7 +414,7 @@ def plan_sends(found, sweep, coordinator_idle, now, max_reminders=2, gap=600, re
     if tell and coordinator_idle:
         lines = [f"- {f['kind']} {f['who']}: {f['evidence']} -> {f['action']}" for f in tell[:10]]
         sends.append((None, f'Health check ({len(tell)} findings). Do these first:\n' + '\n'.join(lines)))
-        for f in tell:
+        for f in tell[:10]:  # the rest goes in the next message
             sweep['told'][f['key']] = now
     return sends, sweep
 
@@ -467,19 +471,27 @@ def plan_dispatch(found, cards, sent, now, root, plans, max_n=2, again=1800, bas
                       'tasks that change the same file, checks that pass when the work is wrong, and a simpler approach.')
         who = f['agent'].capitalize()
         report = pathlib.Path(root, '.localdev/workflow/reviews', f"rv{n}-{f['agent']}-{time.strftime('%H%M', time.localtime(now))}.md")
-        out.append(dict(key=key, agent=f['agent'], title=f"#{n} {DISPATCH[f['step']]} ({who}, auto)",
+        out.append(dict(key=key, card=n, agent=f['agent'], title=f"#{n} {DISPATCH[f['step']]} ({who}, auto)",
                         spec=REVIEW_SPEC.format(n=n, step=DISPATCH[f['step']], title=c.get('title', ''), root=root, target=target, report=report)))
     return out
 
 
-def dispatch(a, orca, found, state, now, again=1800):
-    """Stage 2: start the reviews of this pass. Returns how many started. A failed start does not stop the pass."""
+def to_dispatch(a, found, state, now, again=1800):
+    """Stage 2: the reviews to start in this pass, and the cards the watch owns (to start now, or started or failed in
+    the last 30 min; the coordinator heard of a failure). The coordinator still hears of every other next step."""
     if not a.dispatch or pathlib.Path(a.state).with_name('dispatch-off').exists():
-        return 0
+        return [], set()
     sent = state['dispatched'] = {k: v for k, v in state.get('dispatched', {}).items() if now - v < again}
-    root, started = os.getcwd(), 0
-    for d in plan_dispatch(found, read_cards(a.kanban), sent, now, root, pathlib.Path(root, '.localdev/workflow/plans'),
-                           a.dispatch, again, a.base, a.lanes):
+    root = os.getcwd()
+    todo = plan_dispatch(found, read_cards(a.kanban), sent, now, root, pathlib.Path(root, '.localdev/workflow/plans'),
+                         a.dispatch, again, a.base, a.lanes)
+    return todo, {d['card'] for d in todo} | {k.split(':')[0] for k in sent}
+
+
+def dispatch(a, orca, todo, state, now):
+    """Start the reviews of to_dispatch. Returns how many started. A failed start does not stop the pass."""
+    sent, started = state.setdefault('dispatched', {}), 0
+    for d in todo:
         sent[d['key']] = now  # before the start: a start that timed out but worked must not start a second review
         spec = pathlib.Path(a.state).with_name('dispatch-spec.txt')
         spec.write_text(d['spec'], encoding='utf-8')
@@ -510,12 +522,13 @@ def watch(a):
             screen = orca('terminal', 'read', '--terminal', a.coordinator)['terminal']['tail']
             idle = not BUSY.search('\n'.join(last_lines(screen)))
             state = load(state_file)
-            tell = [f for f in found if not (a.dispatch and f['kind'] == 'next-step' and f.get('step') in DISPATCH and f.get('agent'))]  # the watch starts these itself
+            todo, owned = to_dispatch(a, found, state, time.time())
+            tell = [f for f in found if not (f['kind'] == 'next-step' and f.get('step') in DISPATCH and f['who'].removeprefix('card ') in owned)]
             sends, state['sweep'] = plan_sends(tell, state.get('sweep', {}), idle, time.time())
             for terminal, text in sends:
                 orca('terminal', 'send', '--terminal', terminal or a.coordinator, '--enter', '--text', text)
             save(state_file, state)  # before dispatch: a failed start must not lose the reminder state
-            started = dispatch(a, orca, found, state, time.time())
+            started = dispatch(a, orca, todo, state, time.time())
             save(state_file, state)
             print(time.strftime('%H:%M'), f'{len(workers)} workers, {len(found)} findings, {len(sends)} sent, {started} started', flush=True)
         except Exception as e:  # one failed pass must not stop the watch
@@ -595,7 +608,8 @@ def test():
         assert plan_dispatch(fs, cs, {x['key']: now for x in got}, now + 60, 'C:/repo', d) == []  # no second start in 30 min
         # 4. a failed start: no exception, key recorded (no retry next pass), old keys pruned, the pass goes on
         kb = pathlib.Path(d, 'kb'); kb.mkdir()
-        (kb / 'ut-28 - Stairs.md').write_text('---\nid: UT-28\nstatus: Reviewing\n---\nLane: stairduck (D:/ut-wt/stairduck)\n')
+        (kb / 'ut-28 - Stairs.md').write_text('---\nid: UT-28\nstatus: Reviewing\nupdated_date: 2026-12-14 9:05\n---\nLane: stairduck (D:/ut-wt/stairduck)\n')
+        assert read_cards(kb)['28']['updated'] == 0
 
         told = []
 
@@ -606,11 +620,14 @@ def test():
             raise subprocess.TimeoutExpired('orca', timeout)
         args = argparse.Namespace(dispatch=2, state=str(pathlib.Path(d, 'h.json')), kanban=str(kb), base='dev', lanes='', dry_run=False, run='r', coordinator='c')
         st = {'dispatched': {'old': now - 4000}}
-        assert dispatch(args, bad_orca, fs[:1], st, now) == 0 and list(st['dispatched']) == ['28:review:#28 fix ended PASS (t1)'], st
-        assert dispatch(args, bad_orca, fs[:1], st, now + 120) == 0  # the same review is not tried again
+        todo, owned = to_dispatch(args, fs[:2], st, now)
+        assert owned == {'28'}, owned  # card 10 has several lanes: the coordinator still hears of it
+        assert dispatch(args, bad_orca, todo, st, now) == 0 and list(st['dispatched']) == ['28:review:#28 fix ended PASS (t1)'], st
+        todo, owned = to_dispatch(args, fs[:1], st, now + 120)
+        assert todo == [] and owned == {'28'}  # the same review is not tried again, and stays the watch's
         assert len(told) == 1 and '#28 lane review' in told[0], told
         pathlib.Path(d, 'dispatch-off').write_text('')
-        assert dispatch(args, lambda *x, **k: 1 / 0, fs[:1], {}, now) == 0
+        assert to_dispatch(args, fs[:1], {}, now) == ([], set())
     assert lane_of('-') is None and lane_of('bodyfall (D:/ut-wt/bodyfall, on limbstrength 4f336f28f)') == 'bodyfall'
     assert next(x for x in next_steps(cards2, tasks2, ws2, {'codex': 2, 'grok': 3}) if x['card'] == '5')['why'].endswith('holds B.cpp')
     assert step_of('#19 conferência do plano v2 (Grok)') == 'plan-review' and step_of('#10c correção do QA (Codex)') == 'qa'
@@ -623,6 +640,9 @@ def test():
     assert run_findings(wb, tb, {}, {}, now) == []
     f1 = finding('idle', 'qa', 'x', 'y', terminal='term_q')
     f2 = finding('lost-result', 'card 3', 'x', 'y')
+    many = [finding('orphan-card', f'card {i}', 'x', 'y') for i in range(12)]
+    first, sw12 = plan_sends(many, {}, True, now)
+    assert 'card 11' not in first[0][1] and 'card 11' in plan_sends(many, sw12, True, now + 60)[0][0][1]
     sends, sw = plan_sends([f1, f2], {}, False, now)
     assert sends == [('term_q', REMIND)], sends  # the coordinator is busy: nothing typed into its turn
     sends, sw = plan_sends([f1, f2], sw, True, now + 60)
