@@ -304,9 +304,9 @@ def make_orca(a):
     if exe.lower().endswith('.cmd') and native.exists():
         exe = str(native)  # cmd.exe runs newlines, '>' and '|' in an argument; message text must not pass through orca.cmd
 
-    def orca(*args):
+    def orca(*args, timeout=60):
         env = ['--environment', a.environment] if a.environment else []
-        r = subprocess.run([exe, *args, *env, '--json'], capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=60, stdin=subprocess.DEVNULL)
+        r = subprocess.run([exe, *args, *env, '--json'], capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=timeout, stdin=subprocess.DEVNULL)
         return json.loads(r.stdout)['result']
     return orca
 
@@ -418,11 +418,11 @@ def lane_of(field):
 def plan_of(n, folder):
     """The newest plan file of card n in folder (names like 2026-12-14-card-7-16-v5.md), else None."""
     hits = [p for p in pathlib.Path(folder).glob('*card-*.md') if 'review' not in p.name
-            and n in re.search(r'card-([\d-]+)', p.name)[1].strip('-').split('-')]
+            and (m := re.search(r'card-([\d-]+)', p.name)) and n in m[1].strip('-').split('-')]
     return max(hits, key=lambda p: p.stat().st_mtime) if hits else None
 
 
-def plan_dispatch(found, cards, sent, now, root, plans, max_n=2, again=1800):
+def plan_dispatch(found, cards, sent, now, root, plans, max_n=2, again=1800, base='main', lanes=''):
     """Stage 2: the read-only reviews to start in this pass. Returns [dict(key, title, agent, spec)]."""
     out = []
     for f in found:
@@ -437,8 +437,9 @@ def plan_dispatch(found, cards, sent, now, root, plans, max_n=2, again=1800):
             lane = lane_of(c.get('lane', ''))
             if not lane:
                 continue  # several lanes or no lane: the coordinator decides
-            target = (f'Review branch side/{lane} (its tip now) against its merge base with awesomeness/2026-11-21. Read it with '
-                      f'git log, git diff and git show in {root}; the lane folder is D:/ut-wt/{lane}.\n'
+            folder = f'; the lane folder is {lanes}/{lane}' if lanes else ''
+            target = (f'Review branch side/{lane} (its tip now) against its merge base with {base}. Read it with '
+                      f'git log, git diff and git show in {root}{folder}.\n'
                       f"The plan: {plan or 'see the card'}. The card: notes of card {n} in .localdev/kanban.")
         else:
             if not plan:
@@ -450,6 +451,30 @@ def plan_dispatch(found, cards, sent, now, root, plans, max_n=2, again=1800):
         out.append(dict(key=key, agent=f['agent'], title=f"#{n} {DISPATCH[f['step']]} ({who}, auto)",
                         spec=REVIEW_SPEC.format(n=n, step=DISPATCH[f['step']], title=c.get('title', ''), root=root, target=target, report=report)))
     return out
+
+
+def dispatch(a, orca, found, state, now, again=1800):
+    """Stage 2: start the reviews of this pass. Returns how many started. A failed start does not stop the pass."""
+    if not a.dispatch or pathlib.Path(a.state).with_name('dispatch-off').exists():
+        return 0
+    sent = state['dispatched'] = {k: v for k, v in state.get('dispatched', {}).items() if now - v < again}
+    root, started = os.getcwd(), 0
+    for d in plan_dispatch(found, read_cards(a.kanban), sent, now, root, pathlib.Path(root, '.localdev/workflow/plans'),
+                           a.dispatch, again, a.base, a.lanes):
+        sent[d['key']] = now  # before the start: a start that timed out but worked must not start a second review
+        spec = pathlib.Path(a.state).with_name('dispatch-spec.txt')
+        spec.write_text(d['spec'], encoding='utf-8')
+        try:
+            if a.dry_run:
+                print('would start:', d['title'], flush=True)
+            else:
+                orca('orchestration', 'worker-start', '--run', a.run, '--spec-file', str(spec), '--task-title', d['title'],
+                     '--display-name', d['title'], '--agent', d['agent'], '--worktree', 'current', '--from', a.coordinator, timeout=240)
+                print('started:', d['title'], flush=True)
+            started += 1
+        except Exception as e:
+            print('start failed:', d['title'], e, flush=True)
+    return started
 
 
 def watch(a):
@@ -464,22 +489,8 @@ def watch(a):
             sends, state['sweep'] = plan_sends(found, state.get('sweep', {}), idle, time.time())
             for terminal, text in sends:
                 orca('terminal', 'send', '--terminal', terminal or a.coordinator, '--enter', '--text', text)
-            started = 0
-            if a.dispatch and not pathlib.Path(a.state).with_name('dispatch-off').exists():
-                root = os.getcwd()
-                sent = state.setdefault('dispatched', {})
-                for d in plan_dispatch(found, read_cards(a.kanban), sent, time.time(), root, pathlib.Path(root, '.localdev/workflow/plans'), a.dispatch):
-                    spec = pathlib.Path(a.state).with_name('dispatch-spec.txt')
-                    spec.write_text(d['spec'], encoding='utf-8')
-                    cmd = ['orchestration', 'worker-start', '--run', a.run, '--spec-file', str(spec), '--task-title', d['title'],
-                           '--display-name', d['title'], '--agent', d['agent'], '--worktree', 'current', '--from', a.coordinator]
-                    if a.dry_run:
-                        print('would start:', d['title'], flush=True)
-                    else:
-                        orca(*cmd)
-                        print('started:', d['title'], flush=True)
-                    sent[d['key']] = time.time()
-                    started += 1
+            state_file.write_text(json.dumps(state, ensure_ascii=False, indent=1), encoding='utf-8')  # before dispatch: a failed start must not lose the reminder state
+            started = dispatch(a, orca, found, state, time.time())
             state_file.write_text(json.dumps(state, ensure_ascii=False, indent=1), encoding='utf-8')
             print(time.strftime('%H:%M'), f'{len(workers)} workers, {len(found)} findings, {len(sends)} sent, {started} started', flush=True)
         except Exception as e:  # one failed pass must not stop the watch
@@ -534,6 +545,7 @@ def test():
     with tempfile.TemporaryDirectory() as d:
         pathlib.Path(d, '2026-12-14-card-7-16-v5.md').write_text('plan')
         pathlib.Path(d, '2026-12-14-card-7-review3-grok.md').write_text('review')
+        pathlib.Path(d, 'notes-card-old.md').write_text('x')
         assert plan_of('16', d).name == '2026-12-14-card-7-16-v5.md' and plan_of('1', d) is None
         fs = [dict(finding('next-step', 'card 28', '#28 fix ended PASS (t1)', 'x'), step='review', agent='grok'),
               dict(finding('next-step', 'card 10', '#10 fix ended (t2)', 'x'), step='review', agent='codex'),
@@ -541,10 +553,22 @@ def test():
               dict(finding('next-step', 'card 5', '#5 build ended (t4)', 'x'), step='build', agent='claude')]
         cs = {'28': dict(lane='stairduck (D:/ut-wt/stairduck)', title='Stairs'), '10': dict(lane='limbstrength (10a), pronegap (10c)'),
               '16': dict(lane='-', title='Feet')}
-        got = plan_dispatch(fs, cs, {}, now, 'C:/repo', d)
+        got = plan_dispatch(fs, cs, {}, now, 'C:/repo', d, base='dev', lanes='D:/wt')
         assert [x['title'] for x in got] == ['#28 lane review (Grok, auto)', '#16 plan review (Codex, auto)'], got
-        assert 'side/stairduck' in got[0]['spec'] and 'card-7-16-v5' in got[1]['spec'] and step_of(got[0]['title']) == 'review'
+        assert 'side/stairduck' in got[0]['spec'] and 'base with dev' in got[0]['spec'] and 'D:/wt/stairduck' in got[0]['spec'] and 'card-7-16-v5' in got[1]['spec'] and step_of(got[0]['title']) == 'review'
         assert plan_dispatch(fs, cs, {x['key']: now for x in got}, now + 60, 'C:/repo', d) == []  # no second start in 30 min
+        # 4. a failed start: no exception, key recorded (no retry next pass), old keys pruned, the pass goes on
+        kb = pathlib.Path(d, 'kb'); kb.mkdir()
+        (kb / 'ut-28 - Stairs.md').write_text('---\nid: UT-28\nstatus: Reviewing\n---\nLane: stairduck (D:/ut-wt/stairduck)\n')
+
+        def bad_orca(*args, timeout=60):
+            raise subprocess.TimeoutExpired('orca', timeout)
+        args = argparse.Namespace(dispatch=2, state=str(pathlib.Path(d, 'h.json')), kanban=str(kb), base='dev', lanes='', dry_run=False, run='r', coordinator='c')
+        st = {'dispatched': {'old': now - 4000}}
+        assert dispatch(args, bad_orca, fs[:1], st, now) == 0 and list(st['dispatched']) == ['28:review:#28 fix ended PASS (t1)'], st
+        assert dispatch(args, bad_orca, fs[:1], st, now + 120) == 0  # the same review is not tried again
+        pathlib.Path(d, 'dispatch-off').write_text('')
+        assert dispatch(args, lambda *x, **k: 1 / 0, fs[:1], {}, now) == 0
     assert lane_of('-') is None and lane_of('bodyfall (D:/ut-wt/bodyfall, on limbstrength 4f336f28f)') == 'bodyfall'
     assert next(x for x in next_steps(cards2, tasks2, ws2, {'codex': 2, 'grok': 3}) if x['card'] == '5')['why'].endswith('holds B.cpp')
     assert step_of('#19 conferência do plano v2 (Grok)') == 'plan-review' and step_of('#10c correção do QA (Codex)') == 'qa'
@@ -593,6 +617,8 @@ if __name__ == '__main__':
         ap.add_argument('--dispatch', type=int, default=0, help='stage 2: start up to N read-only reviews per watch pass '
                         '(a file dispatch-off next to the state file stops it)')
         ap.add_argument('--dry-run', action='store_true', help='with --dispatch: print the reviews, start nothing')
+        ap.add_argument('--base', default='main', help='with --dispatch: the branch a lane review compares against')
+        ap.add_argument('--lanes', default='', help='with --dispatch: the folder that holds the lane worktrees')
         args = ap.parse_args()
         if args.watch and not args.coordinator:
             ap.error('--watch needs --coordinator')

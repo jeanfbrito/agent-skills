@@ -127,7 +127,8 @@ Use the `loop` skill, every 10 minutes, with this text: "Orchestration round: fo
    from a new session. A build waits while another open build holds one of its files. A worker past its time budget
    gets `OVER-BUDGET`: send it the stop order.
    With `--dispatch N` (stage 2), the watch itself starts up to N read-only reviews per pass, lane reviews and plan
-   reviews, and their results go to you. A file `dispatch-off` next to the state file stops it. Plans, builds, fixes,
+   reviews, and their results go to you. Give `--base <branch>` (what a lane review compares against) and
+   `--lanes <folder>` (the folder of the lane worktrees). A file `dispatch-off` next to the state file stops it. Plans, builds, fixes,
    QA and merges stay with you.
    After 3 failed reviews or QA runs, the next fix or plan goes to Claude Opus in a new session. Give it the
    findings of every failed round. Start an extra Claude worker when no slot is free. When Opus also fails twice, set the card to
