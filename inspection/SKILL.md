@@ -26,6 +26,8 @@ user one list to decide on. You are the orchestrator. The rounds only read: noth
    "Triage".
 2. Start one new `reviewer` subagent for each area, at the same time, with the prompt in "Auditor prompt". They change
    nothing, so they can run together.
+   Give each auditor `k`, the line number of its area in the output of `next` (1, 2 or 3). Two auditors of one batch
+   then never write the same report file.
 3. When an auditor ends, run `inspection.py round <area> <report path>`. If it refuses the report, start the audit of that area again, once.
    After a second refusal, run `inspection.py round <area> --failed`. That closes the area with no findings, and
    `list` names it as not audited.
@@ -39,7 +41,7 @@ Repository: <path>. The area: <area path>. Find faults in the files of this area
 to follow a call, and report a fault there only when the area causes it.
 Do sections 1 to 3 of the instructions in this file: <newest
 ~/.claude/plugins/cache/ponytail/ponytail/*/skills/ponytail-audit/SKILL.md>. Do not write its section 4 text.
-Write only this JSON to <git dir>/inspection-report-<area with / and * as ->.json:
+Write only this JSON to <git dir>/inspection-report-<k>.json:
 {"findings": [{"group": "must|should|nice", "size": "small|medium|large", "file": "path", "line": 12,
   "title": "the claim in one line", "case": "input or state -> wrong result", "fix": "the smallest fix"}]}
 size is the work of the fix: small is under an hour, large is more than a day.
