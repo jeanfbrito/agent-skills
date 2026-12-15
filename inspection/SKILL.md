@@ -27,12 +27,12 @@ user one list to decide on. You are the orchestrator. The rounds only read: noth
 
 ## Rounds
 
-1. Run `inspection.py next --n 3`. It prints up to 3 areas that are not covered, or `DONE: <reason>`. On `DONE`, go to
-   "Triage".
+1. Run `inspection.py next --n 3`. It prints up to 3 lines `<k> <area>` for areas that are not covered, or
+   `DONE: <reason>`. On `DONE`, go to "Triage".
 2. Start one new `reviewer` subagent for each area, at the same time, with the prompt in "Auditor prompt". They change
    nothing, so they can run together.
-   Give each auditor `k`, the line number of its area in the output of `next` (1, 2 or 3). Two auditors of one batch
-   then never write the same report file.
+   Give each auditor the `k` of its area from `next`. Each area always has the same `k`. A late report of an earlier
+   auditor then lands only in the report file of its own area.
 3. When an auditor ends, run `inspection.py round '<area>' <report path>`. Run the `round` commands one after another,
    never at the same time. If it refuses the report, start the audit of that area again, once.
    After a second refusal, run `inspection.py round '<area>' --failed`. That closes the area with no findings, and

@@ -5,7 +5,7 @@ decisions. The files are in the git folder, so git never commits them. Dropped f
 Usage:
   inspection.py plan [--max-lines 4000]           suggests areas: folders of tracked files, big folders split
   inspection.py start --area <path>... [--rounds N] [--new]   areas in risk order; keeps the drops
-  inspection.py next [--n 3]                      prints the next areas not covered, or DONE: <reason>
+  inspection.py next [--n 3]                      prints '<k> <area>' for the next areas not covered, or DONE: <reason>
   inspection.py round <area> <report.json>        records the findings of one area (--failed: closes it with none)
   inspection.py list                              writes and prints the triage list (dropped findings left out)
   inspection.py decide <id> fix|ticket|drop|done [--reason <text>]   done: the row was fixed or ticketed
@@ -105,7 +105,7 @@ def triage(st, drops):
             rank = (GROUPS.index(f['group']), SIZES.index(f['size']))
             if (k not in st.get('hidden', drops) or k in st['decisions']) and (k not in seen or rank < seen[k][0]):  # keep the most severe copy
                 seen[k] = (rank, dict(f, area=area))
-    rows = [f for _, f in sorted(seen.values(), key=lambda x: x[0])]
+    rows = [f for _, f in sorted(seen.values(), key=lambda x: (x[0], st['areas'].index(x[1]['area'])))]  # ties: area risk order
     for i, f in enumerate(rows, 1):
         f['id'] = i
         f['decision'] = st['decisions'].get(key(f), '')
@@ -148,7 +148,7 @@ def main(a):
         for old in gdir().glob('inspection-report-*.json'):  # a new batch starts with no report: a missing one is refused
             old.unlink()
         print('DONE: every area is covered' if not left else
-              f"DONE: {st['rounds']} rounds done, not covered: {', '.join(left)}" if room <= 0 else '\n'.join(left[:min(a.n, room)]))
+              f"DONE: {st['rounds']} rounds done, not covered: {', '.join(left)}" if room <= 0 else '\n'.join(f"{st['areas'].index(x) + 1} {x}" for x in left[:min(a.n, room)]))  # k: the area's own report slot
     elif a.cmd == 'round':
         if a.area not in st['areas']:
             sys.exit(f'{a.area} is not an area of this inspection')
@@ -208,14 +208,20 @@ def test():
     check('6 table cells escaped', f6)
 
     def f13():  # the same finding in two areas: the merged row keeps the most severe copy
-        st3 = dict(done=['a', 'b'], decisions={}, findings={'a': [dict(group='nice', size='small', file='x.py', title='T')],
+        st3 = dict(areas=['a', 'b'], done=['a', 'b'], decisions={}, findings={'a': [dict(group='nice', size='small', file='x.py', title='T')],
                                                            'b': [dict(group='must', size='small', file='x.py', title='T')]})
         rows = triage(st3, {})
         assert [(f['group'], f['area']) for f in rows] == [('must', 'b')], rows
     check('13 a duplicate keeps the most severe copy', f13)
+
+    def f22():  # equal rows follow the risk order of the areas, not the order in which rounds ended
+        st4 = dict(areas=['auth', 'docs'], done=['docs', 'auth'], decisions={},
+                   findings={a: [dict(group='must', size='small', file=f'{a}.py', title='T')] for a in ('auth', 'docs')})
+        assert [f['area'] for f in triage(st4, {})] == ['auth', 'docs'], triage(st4, {})
+    check('22 equal rows follow the area order', f22)
     assert plan([('a/x.py', 10), ('b/c/y.py', 900), ('b/d/z.py', 900), ('r.md', 5)], 1000) == \
         [('*', 1, 5), ('a', 1, 10), ('b/c', 1, 900), ('b/d', 1, 900)]
-    st = dict(done=['a', 'b'], decisions={}, findings={
+    st = dict(areas=['a', 'b'], done=['a', 'b'], decisions={}, findings={
         'a': [dict(group='nice', size='small', file='x', title='T one'), dict(group='must', size='large', file='y', title='T two')],
         'b': [dict(group='must', size='small', file='y', title='t  TWO'), dict(group='should', size='small', file='z', title='T three')]})
     rows = triage(st, {})
@@ -254,7 +260,7 @@ def test():
                 out = io.StringIO()
                 with contextlib.redirect_stdout(out):
                     run(cmd='next', n=3)
-                assert out.getvalue().split() == ['x', 'y', 'z'], out.getvalue()
+                assert out.getvalue().split() == ['1', 'x', '2', 'y', '3', 'z'], out.getvalue()  # k is the place in the area list
             check('3 next gives several areas', f3)
 
             def f4():  # plan in a subfolder prints paths from the repository root
@@ -294,7 +300,7 @@ def test():
                 with contextlib.redirect_stdout(out):
                     run(cmd='next', n=1)
                     run(cmd='list')
-                assert out.getvalue().split('\n')[0] == 'y' and 'Not audited: x' in out.getvalue(), out.getvalue()
+                assert out.getvalue().split('\n')[0] == '2 y' and 'Not audited: x' in out.getvalue(), out.getvalue()
             check('6 a failed area does not loop', f6)
 
             def f7():  # the user changes a drop to fix: later inspections see the finding again
