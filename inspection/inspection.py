@@ -35,13 +35,17 @@ def gdir():
     return pathlib.Path(git('rev-parse', '--absolute-git-dir'))
 
 
+def where(name):  # drops belong to the repository; the inspection and its reports belong to this worktree
+    return pathlib.Path(git('rev-parse', '--path-format=absolute', '--git-common-dir')) if name == 'inspection-drops.json' else gdir()
+
+
 def load(name, empty):
-    p = gdir() / name
+    p = where(name) / name
     return json.loads(p.read_text()) if p.exists() else empty
 
 
 def save(name, data):
-    (gdir() / name).write_text(json.dumps(data, indent=1))
+    (where(name) / name).write_text(json.dumps(data, indent=1))
 
 
 def key(f):
@@ -341,6 +345,22 @@ def test():
                 line = next(x for x in out.getvalue().splitlines() if x.endswith(' dist'))
                 assert int(line.split()[0]) >= 10000, line
             check('12 a one-line bundle counts by size', f12)
+
+            def f14():  # a drop made in a linked worktree is a drop of the whole repository
+                subprocess.run(['git', '-c', 'commit.gpgsign=false', 'commit', '-qm', 'w'], check=True, capture_output=True)
+                wt = pathlib.Path(d).parent / (pathlib.Path(d).name + '-wt')
+                git('worktree', 'add', '-q', str(wt))
+                os.chdir(wt)
+                try:
+                    r.write_text(json.dumps({'findings': [dict(group='must', size='small', file='w', title='in wt')]}))
+                    run(cmd='start', area=['a'], rounds=None, new=True)
+                    run(cmd='round', area='a', file=str(r))
+                    run(cmd='decide', id=1, what='drop', reason='x')
+                finally:
+                    os.chdir(d)
+                    git('worktree', 'remove', '--force', str(wt))
+                assert 'w|in wt' in load('inspection-drops.json', {}), 'the drop stayed in the worktree'
+            check('14 drops are shared by all worktrees', f14)
 
             for bad in ('{"findings": [{"group": "major"}]}', '{"findings": [{"group": "must", "size": "huge"}]}', 'none'):
                 r.write_text(bad)
