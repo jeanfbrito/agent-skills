@@ -87,6 +87,8 @@ def read_report(path):
         f['size'] = str(f.get('size') or 'medium').lower()
         if f['group'] not in GROUPS or f['size'] not in SIZES:
             sys.exit(f"report has group {f['group']!r} or size {f['size']!r} in {f.get('file')}: run the audit of this area again")
+        if not (str(f.get('file') or '').strip() and str(f.get('title') or '').strip()):  # the key: one per file and claim
+            sys.exit(f'report has a finding with no "file" or no "title" ({f}): run the audit of this area again')
     return findings
 
 
@@ -175,10 +177,11 @@ def main(a):
         if a.id not in rows:
             sys.exit(f'no finding #{a.id} in the triage list')
         f = rows[a.id]
-        if a.what == 'drop':
-            drops[key(f)] = dict(title=f.get('title'), file=f.get('file'), reason=a.reason or '')
+        before = st['decisions'].get(key(f))
+        if a.what == 'drop' or (a.what == 'done' and before == 'ticket'):  # a ticket holds the fault: do not report it again
+            drops[key(f)] = dict(title=f.get('title'), file=f.get('file'), reason=a.reason or ('ticketed' if a.what == 'done' else ''))
             save('inspection-drops.json', drops)
-        elif drops.pop(key(f), None) is not None:  # the user changed a drop: later inspections report it again
+        elif a.what in ('fix', 'ticket') and drops.pop(key(f), None) is not None:  # the user changed a drop: report it again
             save('inspection-drops.json', drops)
         st['decisions'][key(f)] = a.what
         save('inspection.json', st)
@@ -224,16 +227,16 @@ def test():
         try:
             git('init', '-q')
             r = pathlib.Path(d, 'r.json')
-            r.write_text('```json\n{"findings": [{"group": "Must", "size": "Small", "file": "a.py", "title": "x"}, {"group": "nit"}]}\n```')
+            r.write_text('```json\n{"findings": [{"group": "Must", "size": "Small", "file": "a.py", "title": "x"}, {"group": "nit", "file": "b.py", "title": "y"}]}\n```')
             assert [f['group'] for f in read_report(r)] == ['must', 'nice']
             run = lambda **k: main(argparse.Namespace(**k))
             run(cmd='start', area=['a', 'b'], rounds=None, new=True)
             run(cmd='round', area='a', file=str(r))
             run(cmd='decide', id=1, what='drop', reason='by design')
             run(cmd='start', area=['a'], rounds=None, new=True)  # a new inspection keeps the drop
-            r.write_text('{"findings": [{"group": "must", "size": "small", "file": "a.py", "title": "x"}, {"group": "nit"}]}')
+            r.write_text('{"findings": [{"group": "must", "size": "small", "file": "a.py", "title": "x"}, {"group": "nit", "file": "b.py", "title": "y"}]}')
             run(cmd='round', area='a', file=str(r))
-            assert [f.get('title') for f in triage(load('inspection.json', None), load('inspection-drops.json', {}))] == [None]
+            assert [f.get('title') for f in triage(load('inspection.json', None), load('inspection-drops.json', {}))] == ['y']
             def f1():  # drop 1 then fix 3, in one answer: #3 is still the same row
                 three = [dict(group='must', size='small', file=f'f{i}', title=f't{i}') for i in (1, 2, 3)]
                 r.write_text(json.dumps({'findings': three}))
@@ -428,6 +431,29 @@ def test():
                     run(cmd='next', n=2)
                 assert not old.exists(), 'an old report survived next'
             check('19 next clears old report files', f19)
+
+            def f20():  # a finding with no file or no title is refused, so it cannot merge with others
+                for bad in ({'group': 'must', 'title': 'Missing test'}, {'group': 'must', 'file': 'a.py', 'title': ' '}):
+                    r.write_text(json.dumps({'findings': [bad]}))
+                    try:
+                        read_report(str(r))
+                        assert False, f'accepted {bad}'
+                    except SystemExit as e:
+                        assert 'run the audit of this area again' in str(e), e
+            check('20 a finding needs a file and a title', f20)
+
+            def f21():  # a ticketed row marked done is not reported again; a dropped row marked done stays dropped
+                r.write_text(json.dumps({'findings': [dict(group='must', size='small', file='t', title='ticketed'),
+                                                      dict(group='must', size='small', file='u', title='dropped')]}))
+                run(cmd='start', area=['a'], rounds=None, new=True)
+                run(cmd='round', area='a', file=str(r))
+                run(cmd='decide', id=1, what='ticket', reason=None)
+                run(cmd='decide', id=1, what='done', reason=None)
+                run(cmd='decide', id=2, what='drop', reason='x')
+                run(cmd='decide', id=2, what='done', reason=None)
+                drops = load('inspection-drops.json', {})
+                assert 't|ticketed' in drops and 'u|dropped' in drops, list(drops)
+            check('21 done keeps ticketed and dropped rows out', f21)
 
             for bad in ('{"findings": [{"group": "major"}]}', '{"findings": [{"group": "must", "size": "huge"}]}', 'none'):
                 r.write_text(bad)
