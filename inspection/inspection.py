@@ -143,6 +143,8 @@ def main(a):
     if a.cmd == 'next':
         left = [x for x in st['areas'] if x not in st['done']]
         room = st['rounds'] - len(st['done'])
+        for old in gdir().glob('inspection-report-*.json'):  # a new batch starts with no report: a missing one is refused
+            old.unlink()
         print('DONE: every area is covered' if not left else
               f"DONE: {st['rounds']} rounds done, not covered: {', '.join(left)}" if room <= 0 else '\n'.join(left[:min(a.n, room)]))
     elif a.cmd == 'round':
@@ -416,6 +418,16 @@ def test():
                     pathlib.Path.write_text = real
                 assert load('inspection.json', None)['areas'] == ['a', 'b']
             check('18 a failed save keeps the old state', f18)
+
+            def f19():  # a report left by an earlier batch is gone when next gives a new batch
+                run(cmd='start', area=['x', 'y'], rounds=None, new=True)
+                old = gdir() / 'inspection-report-1.json'
+                old.write_text(json.dumps({'findings': [dict(group='must', size='small', file='x', title='of x')]}))
+                import contextlib, io
+                with contextlib.redirect_stdout(io.StringIO()):
+                    run(cmd='next', n=2)
+                assert not old.exists(), 'an old report survived next'
+            check('19 next clears old report files', f19)
 
             for bad in ('{"findings": [{"group": "major"}]}', '{"findings": [{"group": "must", "size": "huge"}]}', 'none'):
                 r.write_text(bad)
