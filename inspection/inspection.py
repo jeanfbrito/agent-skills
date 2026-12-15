@@ -4,7 +4,7 @@ decisions. The files are in the git folder, so git never commits them. Dropped f
 
 Usage:
   inspection.py plan [--max-lines 4000]           suggests areas: folders of tracked files, big folders split
-  inspection.py start --area <path>... [--rounds N]   areas in risk order; a new inspection keeps the drops
+  inspection.py start --area <path>... [--rounds N] [--new]   areas in risk order; keeps the drops
   inspection.py next [--n 3]                      prints the next areas not covered, or DONE: <reason>
   inspection.py round <area> <report.json>        records the findings of one area (--failed: closes it with none)
   inspection.py list                              writes and prints the triage list (dropped findings left out)
@@ -118,6 +118,10 @@ def main(a):
             print(f'{lines:7} lines {n:5} files  {area}')
         return
     if a.cmd == 'start':
+        old = load('inspection.json', None)
+        if old and (old['done'] or old['decisions']) and not getattr(a, 'new', False):
+            sys.exit(f"refused: an inspection is in progress ({len(old['done'])} of {len(old['areas'])} areas). "
+                     'Continue it with next, or give --new to throw it away.')
         save('inspection.json', dict(areas=a.area, rounds=a.rounds or len(a.area), done=[], findings={}, decisions={}))
         print(f"inspection of {len(a.area)} areas, at most {a.rounds or len(a.area)} rounds; {len(load('inspection-drops.json', {}))} drops kept")
         return
@@ -199,16 +203,16 @@ def test():
             r.write_text('```json\n{"findings": [{"group": "Must", "size": "Small", "file": "a.py", "title": "x"}, {"group": "nit"}]}\n```')
             assert [f['group'] for f in read_report(r)] == ['must', 'nice']
             run = lambda **k: main(argparse.Namespace(**k))
-            run(cmd='start', area=['a', 'b'], rounds=None)
+            run(cmd='start', area=['a', 'b'], rounds=None, new=True)
             run(cmd='round', area='a', file=str(r))
             run(cmd='decide', id=1, what='drop', reason='by design')
-            run(cmd='start', area=['a'], rounds=None)  # a new inspection keeps the drop
+            run(cmd='start', area=['a'], rounds=None, new=True)  # a new inspection keeps the drop
             run(cmd='round', area='a', file=str(r))
             assert [f.get('title') for f in triage(load('inspection.json', None), load('inspection-drops.json', {}))] == [None]
             def f1():  # drop 1 then fix 3, in one answer: #3 is still the same row
                 three = [dict(group='must', size='small', file=f'f{i}', title=f't{i}') for i in (1, 2, 3)]
                 r.write_text(json.dumps({'findings': three}))
-                run(cmd='start', area=['a'], rounds=None)
+                run(cmd='start', area=['a'], rounds=None, new=True)
                 run(cmd='round', area='a', file=str(r))
                 run(cmd='decide', id=1, what='drop', reason='x')
                 run(cmd='decide', id=3, what='fix', reason=None)
@@ -217,7 +221,7 @@ def test():
             check('1 ids stay stable after a drop', f1)
 
             def f3():  # three auditors at once get three different areas
-                run(cmd='start', area=['x', 'y', 'z', 'w'], rounds=3)
+                run(cmd='start', area=['x', 'y', 'z', 'w'], rounds=3, new=True)
                 import contextlib, io
                 out = io.StringIO()
                 with contextlib.redirect_stdout(out):
@@ -274,6 +278,17 @@ def test():
                 assert 'q|undo me' not in load('inspection-drops.json', {}), load('inspection-drops.json', {})
             check('7 a changed drop leaves the drops', f7)
 
+            def f8():  # start again by mistake, for example after a context reset: the rounds stay
+                run(cmd='start', area=['a'], rounds=None, new=True)
+                run(cmd='round', area='a', file=str(r))
+                try:
+                    run(cmd='start', area=['a'], rounds=None, new=False)
+                    assert False, 'start replaced an inspection in progress'
+                except SystemExit as e:
+                    assert '--new' in str(e), e
+                assert load('inspection.json', None)['done'] == ['a']
+            check('8 start keeps an inspection in progress', f8)
+
             for bad in ('{"findings": [{"group": "major"}]}', '{"findings": [{"group": "must", "size": "huge"}]}', 'none'):
                 r.write_text(bad)
                 try:
@@ -298,6 +313,7 @@ if __name__ == '__main__':
     s = sub.add_parser('start')
     s.add_argument('--area', action='append', required=True)
     s.add_argument('--rounds', type=int)
+    s.add_argument('--new', action='store_true', help='throw away an inspection in progress')
     sub.add_parser('next').add_argument('--n', type=int, default=1, help='areas for auditors that run at the same time')
     r = sub.add_parser('round')
     r.add_argument('area')
