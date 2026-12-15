@@ -148,9 +148,10 @@ def main(a):
             st['findings'][a.area] = []
         else:
             st['findings'][a.area] = read_report(a.file)
-            pathlib.Path(a.file).unlink()  # used once: a later missing report is refused, not read again
         st['done'] = [x for x in st['done'] if x != a.area] + [a.area]
         save('inspection.json', st)
+        if not failed:  # used once, after the save: a later missing report is refused, not read again
+            pathlib.Path(a.file).unlink()
         print(f"{a.area}: {len(st['findings'][a.area])} findings; {len(st['done'])} of {len(st['areas'])} areas covered")
     elif a.cmd == 'list':
         rows = triage(st, drops)
@@ -361,6 +362,21 @@ def test():
                     git('worktree', 'remove', '--force', str(wt))
                 assert 'w|in wt' in load('inspection-drops.json', {}), 'the drop stayed in the worktree'
             check('14 drops are shared by all worktrees', f14)
+
+            def f15():  # the state cannot be saved: the report stays, so no findings are lost
+                r.write_text(json.dumps({'findings': []}))
+                run(cmd='start', area=['a'], rounds=None, new=True)
+                g = globals()
+                real = g['save']
+                g['save'] = lambda name, data: (_ for _ in ()).throw(OSError('disk full'))
+                try:
+                    run(cmd='round', area='a', file=str(r))
+                except OSError:
+                    pass
+                finally:
+                    g['save'] = real
+                assert r.exists(), 'the report was deleted before the state was saved'
+            check('15 the report stays until the state is saved', f15)
 
             for bad in ('{"findings": [{"group": "major"}]}', '{"findings": [{"group": "must", "size": "huge"}]}', 'none'):
                 r.write_text(bad)
