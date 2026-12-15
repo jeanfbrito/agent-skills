@@ -31,6 +31,7 @@ procedure.
 | [postmortem](postmortem/SKILL.md) | Writes a post-mortem after a hard task, extracts the lessons, and drafts the write-up and team summary. | Draft-first. Uses `shared/tone.md`. `check-links.sh` checks every URL. |
 | [weekly-digest](weekly-digest/SKILL.md) | Drafts a short weekly update in impact language from real sources (ledger, PRs, git, Jira). | Draft-first. Uses `shared/tone.md`. `check-links.sh` checks every URL. |
 | [proposal](proposal/SKILL.md) | Drafts a one-page technical proposal backed by evidence from the project. | Draft-first. Uses `shared/tone.md`. `check-links.sh` checks every URL. |
+| [work-highlights](work-highlights/SKILL.md) | Turns a period of work into a sourced highlights infographic (Design canvas) with a sources appendix, and saves the record as IDP evidence. | Draft-first. Uses `shared/tone.md`. `collect.sh` measures, `export-record.py` writes the record. |
 
 ### Daily routine
 
