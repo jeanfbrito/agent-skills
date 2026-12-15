@@ -157,6 +157,8 @@ def main(a):
         if a.what == 'drop':
             drops[key(f)] = dict(title=f.get('title'), file=f.get('file'), reason=a.reason or '')
             save('inspection-drops.json', drops)
+        elif drops.pop(key(f), None) is not None:  # the user changed a drop: later inspections report it again
+            save('inspection-drops.json', drops)
         st['decisions'][key(f)] = a.what
         save('inspection.json', st)
         print(f"#{a.id} {a.what}: {f.get('title')}")
@@ -262,6 +264,15 @@ def test():
                     run(cmd='list')
                 assert out.getvalue().split('\n')[0] == 'y' and 'Not audited: x' in out.getvalue(), out.getvalue()
             check('6 a failed area does not loop', f6)
+
+            def f7():  # the user changes a drop to fix: later inspections see the finding again
+                r.write_text(json.dumps({'findings': [dict(group='must', size='small', file='q', title='undo me')]}))
+                run(cmd='start', area=['a'], rounds=None, new=True)
+                run(cmd='round', area='a', file=str(r))
+                run(cmd='decide', id=1, what='drop', reason='x')
+                run(cmd='decide', id=1, what='fix', reason=None)
+                assert 'q|undo me' not in load('inspection-drops.json', {}), load('inspection-drops.json', {})
+            check('7 a changed drop leaves the drops', f7)
 
             for bad in ('{"findings": [{"group": "major"}]}', '{"findings": [{"group": "must", "size": "huge"}]}', 'none'):
                 r.write_text(bad)
