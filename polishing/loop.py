@@ -2,8 +2,9 @@
 """State and stop rules of the polishing loop. The state is in <git dir>/polishing.json, so git never commits it.
 
 Usage:
-  loop.py start --base <ref> [--max 10] [--check "<command>"]   refuses the base branch and a dirty tree
-  loop.py round <findings.json>   records one review, prints DONE, CONTINUE or STOP: <reason>
+  loop.py start --base <ref> [--max 4] [--check "<command>"]   refuses the base branch and a dirty tree
+  loop.py round <findings.json>   records one review, prints DONE, CONTINUE, LAST: <reason> or STOP: <reason>
+                                  LAST: fix these findings and record them; the loop then ends with no new review
   loop.py fixed [--skip "<title>: <evidence>"]...   ends the fix step: records its commits and the rejected findings
   loop.py status                  prints the settings and every round (use it to resume, and for the reviewer)
   loop.py test                    self-check
@@ -28,7 +29,8 @@ def state_path():
     return pathlib.Path(git('rev-parse', '--absolute-git-dir'), 'polishing.json')
 
 
-MIN_ROUNDS = 10  # no stop for a slow round before this; only DONE or a circle ends the loop sooner
+MAX_ROUNDS = 4  # the late rounds of a long loop found edge cases, and each fix added code to review again
+QUIET_FROM = 2  # from this round, a round with no must and at most 2 should findings is the last one
 FIX = {'must', 'should', 'nice'}  # polishing fixes the nits too; only pre-existing faults stay out
 
 
@@ -52,7 +54,7 @@ def read_report(path):
 
 
 def decide(st, findings):
-    """The stop rules. st: max, rounds (each with a count). Returns DONE, CONTINUE or 'STOP: <reason>'."""
+    """The stop rules. st: max, rounds (each with a count). Returns DONE, CONTINUE, 'LAST: <reason>' or 'STOP: <reason>'."""
     counted = [f for f in findings if f.get('group') in FIX]
     counts = [r['count'] for r in st['rounds']] + [len(counted)]
     if not counted:
@@ -60,9 +62,12 @@ def decide(st, findings):
     back = [f"{f.get('file')}: {f.get('title')} (round {f['reverses']})" for f in counted if f.get('reverses')]
     if back:
         return 'STOP: a finding undoes an earlier fix, so the reviews go in a circle: ' + '; '.join(back)
+    groups = [f['group'] for f in counted]
+    if len(counts) >= QUIET_FROM and 'must' not in groups and groups.count('should') <= 2:
+        return f'LAST: a quiet round ({len(counted)} small findings): fix them, then the loop ends'
     if len(counts) > st['max']:
         return f"STOP: {st['max']} rounds done and {len(counted)} findings are still open"
-    if len(counts) > MIN_ROUNDS and counts[-1] >= counts[-2] >= counts[-3]:
+    if len(counts) >= 3 and counts[-1] >= counts[-2] >= counts[-3]:
         return f'STOP: the finding count did not go down in two rounds ({counts[-3]}, {counts[-2]}, {counts[-1]})'
     return 'CONTINUE'
 
@@ -78,9 +83,8 @@ def main(a):
         if git('status', '--porcelain', '--untracked-files=no'):
             sys.exit('refused: the tree has changes. Commit or stash them, so each loop commit holds only its own fixes.')
         git('rev-parse', '--verify', a.base)  # fails on a wrong base
-        m = max(a.max, MIN_ROUNDS)
-        p.write_text(json.dumps(dict(branch=branch, base=a.base, max=m, check=a.check, rounds=[]), indent=1))
-        print(f'started on {branch}, base {a.base}, at most {m} rounds')
+        p.write_text(json.dumps(dict(branch=branch, base=a.base, max=a.max, check=a.check, rounds=[]), indent=1))
+        print(f'started on {branch}, base {a.base}, at most {a.max} rounds')
         return
     if not p.exists():
         sys.exit('no polishing state on this branch: run loop.py start first')
@@ -108,7 +112,8 @@ def main(a):
         r['commits'] = git('rev-list', '--reverse', f"{r['head']}..HEAD").split()
         r['skipped'], r['fixed'] = a.skip or [], True  # a round can end with no commit: every finding was wrong
         p.write_text(json.dumps(st, indent=1))
-        print(f"round {len(st['rounds'])}: {len(r['commits'])} commits, {len(r['skipped'])} findings rejected")
+        print(f"round {len(st['rounds'])}: {len(r['commits'])} commits, {len(r['skipped'])} findings rejected"
+              + ('; the loop ended' if r['verdict'].startswith('LAST') else ''))
     else:
         print(json.dumps(st, indent=1))
 
@@ -117,12 +122,16 @@ def test():
     st = dict(max=3, rounds=[])
     must, nice = dict(group='must', file='a.py', title='x'), dict(group='nice', file='a.py', title='y')
     assert decide(st, [dict(group='pre-existing')]) == 'DONE'
-    assert decide(st, [nice]) == 'CONTINUE'  # a nit is fixed too
+    assert decide(st, [nice]) == 'CONTINUE'  # a nit is fixed too; round 1 is never the last
     assert decide(st, [must]) == 'CONTINUE'
+    one = dict(st, rounds=[{'count': 5}])
+    should = dict(group='should', file='a.py', title='z')
+    assert decide(one, [should, should, nice]).startswith('LAST: a quiet round')  # round 2, no must, 2 should
+    assert decide(one, [should] * 3) == 'CONTINUE' and decide(one, [must]) == 'CONTINUE'
     assert decide(st, [dict(must, reverses=1)]).startswith('STOP: a finding undoes')
     assert decide(dict(st, rounds=[{'count': 3}, {'count': 2}, {'count': 1}]), [must]).startswith('STOP: 3 rounds')
-    assert decide(dict(st, max=20, rounds=[{'count': 2}, {'count': 2}]), [must, must]) == 'CONTINUE'  # no early stop
-    assert decide(dict(st, max=20, rounds=[{'count': 2}] * 10), [must, must]).startswith('STOP: the finding count')
+    assert decide(dict(st, max=20, rounds=[{'count': 3}, {'count': 2}]), [must, must]) == 'CONTINUE'
+    assert decide(dict(st, max=20, rounds=[{'count': 2}, {'count': 2}]), [must, must]).startswith('STOP: the finding count')
     assert decide(dict(st, max=9, rounds=[{'count': 4}, {'count': 2}]), [must]) == 'CONTINUE'
     # reports as a model writes them
     with tempfile.TemporaryDirectory() as d:
@@ -160,7 +169,7 @@ def test():
                 assert 'not a work branch' in str(e), e
             git('checkout', '-q', 'feat')
             run('start', 'origin/release/1.2', 3, '')
-            assert json.loads(state_path().read_text())['max'] == MIN_ROUNDS
+            assert json.loads(state_path().read_text())['max'] == 3  # the user's --max, not raised
             try:
                 run('fixed')
                 assert False, 'fixed before a round'
@@ -183,7 +192,14 @@ def test():
             run('round', None, None, None, str(pathlib.Path(d, 'r.json')))
             run('fixed', skip=['a.py: x: the input is never empty'])
             assert json.loads(state_path().read_text())['rounds'][0]['skipped'] == ['a.py: x: the input is never empty']
-            run('round', None, None, None, str(pathlib.Path(d, 'r.json')))
+            pathlib.Path(d, 'quiet.json').write_text(json.dumps({'findings': [nice]}))
+            run('round', None, None, None, str(pathlib.Path(d, 'quiet.json')))  # round 2 is quiet: the last round
+            run('fixed')
+            try:
+                run('round', None, None, None, str(pathlib.Path(d, 'r.json')))
+                assert False, 'round after LAST'
+            except SystemExit as e:
+                assert 'already ended' in str(e), e
             run('start', 'origin/release/1.2', 3, '')  # a clean review ends the loop
             pathlib.Path(d, 'clean.json').write_text('{"findings": []}')
             run('round', None, None, None, str(pathlib.Path(d, 'clean.json')))
@@ -205,7 +221,7 @@ if __name__ == '__main__':
     sub = ap.add_subparsers(dest='cmd', required=True)
     s = sub.add_parser('start')
     s.add_argument('--base', required=True)
-    s.add_argument('--max', type=int, default=MIN_ROUNDS)
+    s.add_argument('--max', type=int, default=MAX_ROUNDS)
     s.add_argument('--check', default='')
     sub.add_parser('round').add_argument('file')
     sub.add_parser('fixed').add_argument('--skip', action='append', help='a rejected finding and its evidence')

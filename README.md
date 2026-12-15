@@ -12,7 +12,7 @@ procedure.
 | Skill | What it does | Notes |
 | --- | --- | --- |
 | [fix-audit](fix-audit/SKILL.md) | Fixes each audit or review finding at its root cause, with a test that fails on the old code, and commits one purpose per commit. | No push. |
-| [polishing](polishing/SKILL.md) | Loops on a branch: a new reviewer runs the ponytail review, then it fixes with fix-audit, checks and commits, until a review is clean or a stop rule in `loop.py` fires. | Needs the ponytail plugin. Commits, no push. |
+| [polishing](polishing/SKILL.md) | Loops on a branch: a new reviewer runs the ponytail review, then it fixes with fix-audit, checks and commits, until a review is clean, a quiet round ends it, or a stop rule in `loop.py` fires (4 rounds by default). | Needs the ponytail plugin. Commits, no push. |
 | [inspection](inspection/SKILL.md) | Audits a repository area by area, read-only, then gives one ranked triage list: you choose fix, ticket or drop for each finding. Drops stay dropped. | Needs the ponytail plugin. Fixes with fix-audit, tickets with jira. |
 | [commit](commit/SKILL.md) | Groups changes by concern and checks the exact staged delta. Handles stale captures and Windows review output without weakening byte checks. | Uses `shared/tone.md` for PR drafts. |
 | [pr-description](pr-description/SKILL.md) | Drafts PR text from exact heads and separates local, CI, and missing proof. Checks batch workflow fanout before authorized publication waves. | Draft-first. Uses `shared/tone.md`. `check-links.sh` checks every URL. `overlap.sh` lists open PRs that change the same files. |

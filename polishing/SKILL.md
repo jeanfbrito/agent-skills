@@ -1,6 +1,6 @@
 ---
 name: polishing
-description: Polishes the current branch in a loop. A new reviewer runs the ponytail review on the branch diff, then the loop fixes the findings, checks them and commits. It repeats until a review finds nothing to fix. Only a clean review or a fix that undoes an earlier fix ends it before round 10. After round 10, the round limit and a stall also stop it. Use when the user asks to keep reviewing and fixing a branch until it is clean, or to loop the ponytail review. Triggered by '/polishing'.
+description: Polishes the current branch in a loop. A new reviewer runs the ponytail review on the branch diff, then the loop fixes the findings, checks them and commits. It repeats until a review finds nothing to fix, for at most 4 rounds by default. From round 2, the loop fixes a quiet round (no must, at most 2 should findings) and then ends. Use when the user asks to keep reviewing and fixing a branch until it is clean, or to loop the ponytail review. Triggered by '/polishing'.
 argument-hint: "[optional: base branch] [optional: --max N]"
 ---
 
@@ -42,6 +42,7 @@ Copy these steps into the todo list for each round, word for word.
    - `DONE`: go to "End".
    - `STOP: <reason>`: go to "End", and give the reason.
    - `CONTINUE`: go to step 3.
+   - `LAST: <reason>`: do steps 3 to 5, then go to "End". Do not start a new review.
 3. **Fix.** Do steps 1 to 5 of `~/Github/agent-skills/fix-audit/SKILL.md` for every `must`, `should` and `nice`
    finding. The nits are part of the polish. Run the check command of the state as its step 4.
    Do not fix `pre-existing` findings. Keep them for the end report.
@@ -49,7 +50,7 @@ Copy these steps into the todo list for each round, word for word.
 4. **Check failure.** If the check fails two times after your fixes, stop the loop. Leave the changes
    uncommitted, and go to "End" with the check output.
 5. **Record.** Run `loop.py fixed`, with `--skip "<title>: <evidence>"` for each finding that fix-audit rejected.
-   Run it also when the round has no commit. Then start the next round.
+   Run it also when the round has no commit. Then start the next round, except after `LAST`.
 
 ## Reviewer prompt
 
@@ -87,5 +88,5 @@ Report in this order:
 - Do not commit on the base branch. Do not commit files that hold secrets.
 - Put no AI attribution line in a commit.
 - Do not widen the scope. A fault outside the branch diff goes to the report, not into a fix.
-- The stop rules are in `loop.py`. Do not continue after `STOP`, and do not stop before `DONE` for any reason
-  except a check failure or a user request.
+- The stop rules are in `loop.py`. Do not continue after `STOP` or `LAST`. Do not stop before `loop.py` does for any
+  reason except a check failure or a user request.
