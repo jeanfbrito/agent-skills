@@ -16,8 +16,9 @@ user one list to decide on. You are the orchestrator. The rounds only read: noth
    size. An area that ends in `*` holds only the files directly in that folder. Merge very small areas with a neighbor. Put the areas in risk order: input from users, money, auth, data
    writes, background jobs, code shared between processes, then the rest.
 2. If `inspection.py next` prints an area (an inspection in progress, for example after a context reset), go to
-   "Rounds" and continue it. If it prints `DONE` and `inspection.py list` shows rows with no decision, go to
-   "Triage". A new start replaces those findings, so ask the user first.
+   "Rounds" and continue it. If it prints `DONE` and `inspection.py list` shows rows, go to "Triage" for rows with no
+   decision, and to "Act on the decisions" for `fix` and `ticket` rows. A new start replaces all rows, so ask the
+   user first.
    Otherwise run `inspection.py start --area '<path>' --area '<path>' ... [--rounds N]`. Quote each area: the shell
    expands an area such as `b/*` into file names. It refuses to replace an
    inspection in progress. Give `--new` only when the user asks for a new inspection. Without `--rounds`, each area gets one
@@ -35,7 +36,7 @@ user one list to decide on. You are the orchestrator. The rounds only read: noth
    never at the same time. If it refuses the report, start the audit of that area again, once.
    After a second refusal, run `inspection.py round '<area>' --failed`. That closes the area with no findings, and
    `list` names it as not audited.
-4. When all auditors of step 2 ended, go to step 1.
+4. When all auditors of step 2 and their audits again of step 3 ended, go to step 1.
 
 ## Auditor prompt
 
