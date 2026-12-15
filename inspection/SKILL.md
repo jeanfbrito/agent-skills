@@ -18,7 +18,8 @@ user one list to decide on. You are the orchestrator. The rounds only read: noth
 2. If `inspection.py next` prints an area (an inspection in progress, for example after a context reset), go to
    "Rounds" and continue it. If it prints `DONE` and `inspection.py list` shows rows with no decision, go to
    "Triage". A new start replaces those findings, so ask the user first.
-   Otherwise run `inspection.py start --area <path> --area <path> ... [--rounds N]`. It refuses to replace an
+   Otherwise run `inspection.py start --area '<path>' --area '<path>' ... [--rounds N]`. Quote each area: the shell
+   expands an area such as `b/*` into file names. It refuses to replace an
    inspection in progress. Give `--new` only when the user asks for a new inspection. Without `--rounds`, each area gets one
    round. A new inspection keeps the dropped findings of earlier inspections.
 
@@ -30,9 +31,9 @@ user one list to decide on. You are the orchestrator. The rounds only read: noth
    nothing, so they can run together.
    Give each auditor `k`, the line number of its area in the output of `next` (1, 2 or 3). Two auditors of one batch
    then never write the same report file.
-3. When an auditor ends, run `inspection.py round <area> <report path>`. Run the `round` commands one after another,
+3. When an auditor ends, run `inspection.py round '<area>' <report path>`. Run the `round` commands one after another,
    never at the same time. If it refuses the report, start the audit of that area again, once.
-   After a second refusal, run `inspection.py round <area> --failed`. That closes the area with no findings, and
+   After a second refusal, run `inspection.py round '<area>' --failed`. That closes the area with no findings, and
    `list` names it as not audited.
 4. When all auditors of step 2 ended, go to step 1.
 
