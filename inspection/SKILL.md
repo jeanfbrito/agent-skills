@@ -1,0 +1,70 @@
+---
+name: inspection
+description: Inspects a repository area by area. Each round, a new auditor runs the ponytail audit on the next area that is not covered yet, and changes no code. At the end it merges the findings into one ranked triage list. The user chooses fix, ticket or drop for each finding. Dropped findings stay dropped in later inspections. Use when the user asks to audit a whole repository or folder in rounds, or to inspect a codebase. Triggered by '/inspection'.
+argument-hint: "[optional: folder] [optional: --rounds N]"
+---
+
+# Inspection
+
+An audit always finds more, so the goal is not a clean result. The goal is to cover each area once and give the
+user one list to decide on. You are the orchestrator. The rounds only read: nothing changes the code until the user decides.
+`~/Github/agent-skills/inspection/inspection.py` holds the areas, the findings, the decisions and the drops.
+
+## Start
+
+1. Run `inspection.py plan` in the repository (or in the folder that the user named). It prints the areas with their
+   size. Merge very small areas with a neighbor. Put the areas in risk order: input from users, money, auth, data
+   writes, background jobs, code shared between processes, then the rest.
+2. Run `inspection.py start --area <path> --area <path> ... [--rounds N]`. Without `--rounds`, each area gets one
+   round. A new inspection keeps the dropped findings of earlier inspections.
+
+## Rounds
+
+1. Run `inspection.py next`. It prints the next area, or `DONE: <reason>`. On `DONE`, go to "Triage".
+2. Start a new `reviewer` subagent with the prompt in "Auditor prompt". You can run up to 3 auditors at the same time
+   on different areas, because they change nothing. Take each area from `next` only after you record the area before it.
+3. Run `inspection.py round <area> <report path>`. If it refuses the report, start the audit of that area again, once.
+   After a second refusal, record nothing for the area and say so in the triage report.
+4. Go to step 1.
+
+## Auditor prompt
+
+```text
+Audit one area of a repository. Edit no file, except the report file.
+Repository: <path>. The area: <area path>. Find faults in the files of this area. Read code outside the area only
+to follow a call, and report a fault there only when the area causes it.
+Do sections 1 to 3 of the instructions in this file: <newest
+~/.claude/plugins/cache/ponytail/ponytail/*/skills/ponytail-audit/SKILL.md>. Do not write its section 4 text.
+Write only this JSON to <git dir>/inspection-<area with / as ->.json:
+{"findings": [{"group": "must|should|nice", "size": "small|medium|large", "file": "path", "line": 12,
+  "title": "the claim in one line", "case": "input or state -> wrong result", "fix": "the smallest fix"}]}
+size is the work of the fix: small is under an hour, large is more than a day.
+The user dropped these findings before; do not report them again: <the drops from inspection-drops.json, or "none">.
+Your final message: the number of findings in each group, nothing more.
+```
+
+## Triage
+
+1. Run `inspection.py list`. It merges the findings (one per file and claim), leaves out the drops, ranks them by
+   group and size, and writes the table to `<git dir>/inspection-list.md`.
+2. When two rows are the same fault in different words, say so and keep the clearer one.
+3. Show the table to the user. Say which areas the rounds did not cover. Ask the user to choose for each row:
+   `fix`, `ticket` or `drop` (with a reason). The user can answer for many rows at once ("fix 1-4, ticket 5, drop 6").
+4. Record each choice: `inspection.py decide <id> fix|ticket|drop [--reason "<text>"]`.
+
+## Act on the decisions
+
+- `fix`: do the procedure of `~/Github/agent-skills/fix-audit/SKILL.md` for these rows, on a work branch.
+  If the current branch is the default branch, ask the user for a branch name first.
+- `ticket`: use the `jira` skill, and obey its rules for drafts, project and assignee. One ticket for each row,
+  or one for each group of rows with one cause. Put the case and the fix of the row in the ticket.
+- `drop`: nothing more. Later inspections do not report it again.
+
+Then report: the rows fixed (with commits), the tickets (with keys), the rows dropped, and the areas not covered.
+
+## Rules
+
+- The rounds change no code and make no commit. Only the `fix` step changes code, and only for the rows that the user
+  chose.
+- Do not push. Do not file a ticket that the user did not choose.
+- Report each auditor failure. Do not fill a missing area with your own guesses.
