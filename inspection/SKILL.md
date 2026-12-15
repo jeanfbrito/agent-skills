@@ -17,7 +17,7 @@ user one list to decide on. You are the orchestrator. The rounds only read: noth
    writes, background jobs, code shared between processes, then the rest.
 2. If `inspection.py next` prints an area (an inspection in progress, for example after a context reset), go to
    "Rounds" and continue it. If it prints `DONE` and `inspection.py list` shows rows, go to "Triage" for rows with no
-   decision, and to "Act on the decisions" for `fix` and `ticket` rows. A new start replaces all rows, so ask the
+   decision, and to "Act on the decisions" for `fix` and `ticket` rows (not `done` rows). A new start replaces all rows, so ask the
    user first.
    Otherwise run `inspection.py start --area '<path>' --area '<path>' ... [--rounds N]`. Quote each area: the shell
    expands an area such as `b/*` into file names. It refuses to replace an
@@ -71,6 +71,8 @@ Your final message: the number of findings in each group, nothing more.
 - `ticket`: use the `jira` skill, and obey its rules for drafts, project and assignee. One ticket for each row,
   or one for each group of rows with one cause. Put the case and the fix of the row in the ticket.
 - `drop`: nothing more. Later inspections do not report it again.
+
+After you fix or ticket a row, run `inspection.py decide <id> done`. A `done` row is never acted on again.
 
 Then report: the rows fixed (with commits), the tickets (with keys), the rows dropped, and the areas not covered.
 

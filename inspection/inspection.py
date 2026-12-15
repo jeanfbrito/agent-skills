@@ -8,7 +8,7 @@ Usage:
   inspection.py next [--n 3]                      prints the next areas not covered, or DONE: <reason>
   inspection.py round <area> <report.json>        records the findings of one area (--failed: closes it with none)
   inspection.py list                              writes and prints the triage list (dropped findings left out)
-  inspection.py decide <id> fix|ticket|drop [--reason <text>]
+  inspection.py decide <id> fix|ticket|drop|done [--reason <text>]   done: the row was fixed or ticketed
   inspection.py test                              self-check
 
 report.json: {"findings": [{"group": "must|should|nice", "size": "small|medium|large", "file": "a.py", "line": 3,
@@ -45,7 +45,10 @@ def load(name, empty):
 
 
 def save(name, data):
-    (where(name) / name).write_text(json.dumps(data, indent=1))
+    p = where(name) / name
+    tmp = p.with_name(p.name + '.tmp')
+    tmp.write_text(json.dumps(data, indent=1))
+    os.replace(tmp, p)  # a failed write leaves the old file whole
 
 
 def key(f):
@@ -98,7 +101,7 @@ def triage(st, drops):
         for f in st['findings'].get(area, []):
             k = key(f)
             rank = (GROUPS.index(f['group']), SIZES.index(f['size']))
-            if (k not in drops or k in st['decisions']) and (k not in seen or rank < seen[k][0]):  # keep the most severe copy
+            if (k not in st.get('hidden', drops) or k in st['decisions']) and (k not in seen or rank < seen[k][0]):  # keep the most severe copy
                 seen[k] = (rank, dict(f, area=area))
     rows = [f for _, f in sorted(seen.values(), key=lambda x: x[0])]
     for i, f in enumerate(rows, 1):
@@ -130,7 +133,8 @@ def main(a):
         if old and old['done'] and left and len(old['done']) < old['rounds'] and not getattr(a, 'new', False):  # rounds left
             sys.exit(f"refused: an inspection is in progress ({len(old['done'])} of {len(old['areas'])} areas). "
                      'Continue it with next, or give --new to throw it away.')
-        save('inspection.json', dict(areas=a.area, rounds=a.rounds or len(a.area), done=[], findings={}, decisions={}))
+        save('inspection.json', dict(areas=a.area, rounds=a.rounds or len(a.area), done=[], findings={}, decisions={},
+                                     hidden=list(load('inspection-drops.json', {}))))  # drops made elsewhere later do not renumber this list
         print(f"inspection of {len(a.area)} areas, at most {a.rounds or len(a.area)} rounds; {len(load('inspection-drops.json', {}))} drops kept")
         return
     st, drops = load('inspection.json', None), load('inspection-drops.json', {})
@@ -380,6 +384,39 @@ def test():
                 assert r.exists(), 'the report was deleted before the state was saved'
             check('15 the report stays until the state is saved', f15)
 
+            def f16():  # a row that was fixed or ticketed is marked done, so it is not acted on again
+                r.write_text(json.dumps({'findings': [dict(group='must', size='small', file='m', title='ticketed')]}))
+                run(cmd='start', area=['a'], rounds=None, new=True)
+                run(cmd='round', area='a', file=str(r))
+                run(cmd='decide', id=1, what='ticket', reason=None)
+                subprocess.run([sys.executable, os.path.abspath(__file__), 'decide', '1', 'done'], check=True, capture_output=True)  # the real CLI
+                assert load('inspection.json', None)['decisions'] == {'m|ticketed': 'done'}
+            check('16 an acted-on row is marked done', f16)
+
+            def f17():  # a drop made elsewhere after start does not change this list
+                r.write_text(json.dumps({'findings': [dict(group='must', size='small', file=f'h{i}', title='x') for i in (1, 2)]}))
+                run(cmd='start', area=['a'], rounds=None, new=True)
+                run(cmd='round', area='a', file=str(r))
+                save('inspection-drops.json', dict(load('inspection-drops.json', {}), **{'h1|x': {}}))
+                assert [f['file'] for f in triage(load('inspection.json', None), load('inspection-drops.json', {}))] == ['h1', 'h2']
+            check('17 drops are fixed at start', f17)
+
+            def f18():  # a write that fails half-way leaves the earlier state readable
+                run(cmd='start', area=['a', 'b'], rounds=None, new=True)
+                real = pathlib.Path.write_text
+                def half(self, text, *k, **kw):
+                    real(self, text[:5])
+                    raise OSError('disk full')
+                pathlib.Path.write_text = half
+                try:
+                    save('inspection.json', dict(load('inspection.json', None), done=['a']))
+                except OSError:
+                    pass
+                finally:
+                    pathlib.Path.write_text = real
+                assert load('inspection.json', None)['areas'] == ['a', 'b']
+            check('18 a failed save keeps the old state', f18)
+
             for bad in ('{"findings": [{"group": "major"}]}', '{"findings": [{"group": "must", "size": "huge"}]}', 'none'):
                 r.write_text(bad)
                 try:
@@ -413,7 +450,7 @@ if __name__ == '__main__':
     sub.add_parser('list')
     d = sub.add_parser('decide')
     d.add_argument('id', type=int)
-    d.add_argument('what', choices=('fix', 'ticket', 'drop'))
+    d.add_argument('what', choices=('fix', 'ticket', 'drop', 'done'))  # done: acted on, so never acted on again
     d.add_argument('--reason')
     try:
         main(ap.parse_args())
