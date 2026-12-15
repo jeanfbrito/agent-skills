@@ -51,7 +51,7 @@ Write only this JSON to <git dir>/inspection-report-<k>.json:
 {"findings": [{"group": "must|should|nice", "size": "small|medium|large", "file": "path from the repository root", "line": 12,
   "title": "the claim in one line", "case": "input or state -> wrong result", "fix": "the smallest fix"}]}
 size is the work of the fix: small is under an hour, large is more than a day.
-The user dropped these findings before; do not report them again: <the drops from inspection-drops.json, or "none">.
+The user dropped these findings before; do not report them again: <the drops from $(git rev-parse --git-common-dir)/inspection-drops.json, or "none">.
 Your final message: the number of findings in each group, nothing more.
 ```
 
