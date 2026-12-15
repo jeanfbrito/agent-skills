@@ -175,7 +175,7 @@ def run_findings(workers, tasks, cards, limits, now, builders=('codex', 'grok'))
     for x in steps:
         what = {'qa': 'Move it to Ready, so QA takes it.', 'merge': 'Merge it with the procedure of the profile.'}.get(
             x['step'], f"Start the {x['step']} step with {x['agent']}." if x['agent'] else f"Start the {x['step']} step when a slot is free.")
-        out.append(finding('next-step', f"card {x['card']}", x['why'], what))
+        out.append(dict(finding('next-step', f"card {x['card']}", x['why'], what), step=x['step'], agent=x['agent']))
     return out
 
 
@@ -276,6 +276,8 @@ def read_cards(folder):
         v = {m[1]: m[2].strip().strip('\'"') for m in re.finditer(r'^(\w+):[ ]*(.*)$', head, re.M)}
         rev = re.search(r'^(?:Review|Revisão):\s*(.*)$', s, re.M)
         sit = re.search(r'^(?:Progress|Situação):\s*(.*)$', s, re.M)
+        lane = re.search(r'^Lane:\s*(.*)$', s, re.M)
+        tm = re.search(r'^title:\s*(?:>-\s*\n((?:[ ]+.*\n)+)|(.*))', head + '\n', re.M)
         dm = re.search(r'^dependencies:(.*(?:\n[ ]+- .*)*)', head, re.M)
         deps = re.findall(r'(\d+)', dm[1]) if dm else []
         fm = re.search(r'(?:Files|Arquivos):\s*(.+?)(?:\.\s+[A-Z]|$)', s, re.M)  # shortcut: Arquivos is the Portuguese name of an older board, remove after migration
@@ -283,7 +285,8 @@ def read_cards(folder):
         if 'id' in v:
             cards[re.search(r'\d+', v['id'])[0]] = dict(status=v.get('status', '').lower(), updated=iso(v.get('updated_date') or v.get('created_date')),
                                                         review=rev[1] if rev else '', situation=sit[1] if sit else '',
-                                                        deps=deps, files=files)
+                                                        deps=deps, files=files, lane=lane[1].strip() if lane else '',
+                                                        title=' '.join((tm[1] or tm[2] or '').split()).strip('\'"') if tm else '')
     return cards
 
 
@@ -393,6 +396,62 @@ def plan_sends(found, sweep, coordinator_idle, now, max_reminders=2, gap=600, re
     return sends, sweep
 
 
+DISPATCH = {'review': 'lane review', 'plan-review': 'plan review'}
+REVIEW_SPEC = """Task #{n}: {step} of card {n}, "{title}". Read-only.
+Workspace: {root}. Edit nothing. Do not push, merge, check out, build or delete.
+{target}
+Report every fault, small ones too, sorted as blocker, should fix or nit. For each one: file, line, the input or state
+that makes it fail, and how sure you are. Check the callers, not only the diff. Say which claims you verified.
+Project rules: AGENTS.md of the workspace. Settled decisions are in the plan and the card; do not reopen them.
+Write the full report to {report}.
+The first line of the report and of your final message is PASS or FIX, then "#{n}". PASS means no blocker and no should fix.
+Do not wait in a command for another worker. Time budget: 45 minutes. When it passes, report what you have as partial.
+"""
+
+
+def lane_of(field):
+    """The lane name of a card with one lane ('stairduck (D:/ut-wt/stairduck)' -> 'stairduck'), else None."""
+    m = re.fullmatch(r'([\w-]+)(?:\s*\([^)]*\))?', field.strip())
+    return m[1] if m and m[1] != '-' else None
+
+
+def plan_of(n, folder):
+    """The newest plan file of card n in folder (names like 2026-12-14-card-7-16-v5.md), else None."""
+    hits = [p for p in pathlib.Path(folder).glob('*card-*.md') if 'review' not in p.name
+            and n in re.search(r'card-([\d-]+)', p.name)[1].strip('-').split('-')]
+    return max(hits, key=lambda p: p.stat().st_mtime) if hits else None
+
+
+def plan_dispatch(found, cards, sent, now, root, plans, max_n=2, again=1800):
+    """Stage 2: the read-only reviews to start in this pass. Returns [dict(key, title, agent, spec)]."""
+    out = []
+    for f in found:
+        if f['kind'] != 'next-step' or f.get('step') not in DISPATCH or not f.get('agent') or len(out) >= max_n:
+            continue
+        n, c = f['who'].removeprefix('card '), cards.get(f['who'].removeprefix('card '), {})
+        key = f"{n}:{f['step']}:{f['evidence'][:80]}"
+        if now - sent.get(key, 0) < again:
+            continue
+        plan = plan_of(n, plans)
+        if f['step'] == 'review':
+            lane = lane_of(c.get('lane', ''))
+            if not lane:
+                continue  # several lanes or no lane: the coordinator decides
+            target = (f'Review branch side/{lane} (its tip now) against its merge base with awesomeness/2026-11-21. Read it with '
+                      f'git log, git diff and git show in {root}; the lane folder is D:/ut-wt/{lane}.\n'
+                      f"The plan: {plan or 'see the card'}. The card: notes of card {n} in .localdev/kanban.")
+        else:
+            if not plan:
+                continue
+            target = (f'Check the plan at {plan} against the code. Look for wrong causes, missing steps, callers it does not name, '
+                      'tasks that change the same file, checks that pass when the work is wrong, and a simpler approach.')
+        who = f['agent'].capitalize()
+        report = pathlib.Path(root, '.localdev/workflow/reviews', f"rv{n}-{f['agent']}-{time.strftime('%H%M', time.localtime(now))}.md")
+        out.append(dict(key=key, agent=f['agent'], title=f"#{n} {DISPATCH[f['step']]} ({who}, auto)",
+                        spec=REVIEW_SPEC.format(n=n, step=DISPATCH[f['step']], title=c.get('title', ''), root=root, target=target, report=report)))
+    return out
+
+
 def watch(a):
     orca = make_orca(a)
     state_file = pathlib.Path(a.state)
@@ -405,8 +464,24 @@ def watch(a):
             sends, state['sweep'] = plan_sends(found, state.get('sweep', {}), idle, time.time())
             for terminal, text in sends:
                 orca('terminal', 'send', '--terminal', terminal or a.coordinator, '--enter', '--text', text)
+            started = 0
+            if a.dispatch and not pathlib.Path(a.state).with_name('dispatch-off').exists():
+                root = os.getcwd()
+                sent = state.setdefault('dispatched', {})
+                for d in plan_dispatch(found, read_cards(a.kanban), sent, time.time(), root, pathlib.Path(root, '.localdev/workflow/plans'), a.dispatch):
+                    spec = pathlib.Path(a.state).with_name('dispatch-spec.txt')
+                    spec.write_text(d['spec'], encoding='utf-8')
+                    cmd = ['orchestration', 'worker-start', '--run', a.run, '--spec-file', str(spec), '--task-title', d['title'],
+                           '--display-name', d['title'], '--agent', d['agent'], '--worktree', 'current', '--from', a.coordinator]
+                    if a.dry_run:
+                        print('would start:', d['title'], flush=True)
+                    else:
+                        orca(*cmd)
+                        print('started:', d['title'], flush=True)
+                    sent[d['key']] = time.time()
+                    started += 1
             state_file.write_text(json.dumps(state, ensure_ascii=False, indent=1), encoding='utf-8')
-            print(time.strftime('%H:%M'), f'{len(workers)} workers, {len(found)} findings, {len(sends)} sent', flush=True)
+            print(time.strftime('%H:%M'), f'{len(workers)} workers, {len(found)} findings, {len(sends)} sent, {started} started', flush=True)
         except Exception as e:  # one failed pass must not stop the watch
             print(time.strftime('%H:%M'), 'pass failed:', e, flush=True)
         time.sleep(a.watch)
@@ -455,6 +530,22 @@ def test():
     loop = [T(f'l{i}', f'#9 lane review (Codex)', 'FIX', 40 - i) for i in range(3)]
     assert [(x['step'], x['agent']) for x in next_steps({'9': dict(status='fixing', deps=[], files=[])}, loop, [], {'grok': 1})] == [('fix', 'claude')]
     assert next_steps({'1': dict(status='to do', deps=[], files=[])}, [], [], {'claude': 1, 'codex': 1}, ('claude', 'codex'))[0]['agent'] == 'claude'
+    import tempfile
+    with tempfile.TemporaryDirectory() as d:
+        pathlib.Path(d, '2026-12-14-card-7-16-v5.md').write_text('plan')
+        pathlib.Path(d, '2026-12-14-card-7-review3-grok.md').write_text('review')
+        assert plan_of('16', d).name == '2026-12-14-card-7-16-v5.md' and plan_of('1', d) is None
+        fs = [dict(finding('next-step', 'card 28', '#28 fix ended PASS (t1)', 'x'), step='review', agent='grok'),
+              dict(finding('next-step', 'card 10', '#10 fix ended (t2)', 'x'), step='review', agent='codex'),
+              dict(finding('next-step', 'card 16', '#16 plan ended (t3)', 'x'), step='plan-review', agent='codex'),
+              dict(finding('next-step', 'card 5', '#5 build ended (t4)', 'x'), step='build', agent='claude')]
+        cs = {'28': dict(lane='stairduck (D:/ut-wt/stairduck)', title='Stairs'), '10': dict(lane='limbstrength (10a), pronegap (10c)'),
+              '16': dict(lane='-', title='Feet')}
+        got = plan_dispatch(fs, cs, {}, now, 'C:/repo', d)
+        assert [x['title'] for x in got] == ['#28 lane review (Grok, auto)', '#16 plan review (Codex, auto)'], got
+        assert 'side/stairduck' in got[0]['spec'] and 'card-7-16-v5' in got[1]['spec'] and step_of(got[0]['title']) == 'review'
+        assert plan_dispatch(fs, cs, {x['key']: now for x in got}, now + 60, 'C:/repo', d) == []  # no second start in 30 min
+    assert lane_of('-') is None and lane_of('bodyfall (D:/ut-wt/bodyfall, on limbstrength 4f336f28f)') == 'bodyfall'
     assert next(x for x in next_steps(cards2, tasks2, ws2, {'codex': 2, 'grok': 3}) if x['card'] == '5')['why'].endswith('holds B.cpp')
     assert step_of('#19 conferência do plano v2 (Grok)') == 'plan-review' and step_of('#10c correção do QA (Codex)') == 'qa'
     assert step_of('#28 fix round 1') == 'fix' and agent_of('#4 lane review (Grok)') == 'grok'
@@ -499,6 +590,9 @@ if __name__ == '__main__':
         ap.add_argument('--json', action='store_true')
         ap.add_argument('--watch', type=int, help='seconds between passes; needs --coordinator')
         ap.add_argument('--coordinator', help='terminal handle of the coordinator')
+        ap.add_argument('--dispatch', type=int, default=0, help='stage 2: start up to N read-only reviews per watch pass '
+                        '(a file dispatch-off next to the state file stops it)')
+        ap.add_argument('--dry-run', action='store_true', help='with --dispatch: print the reviews, start nothing')
         args = ap.parse_args()
         if args.watch and not args.coordinator:
             ap.error('--watch needs --coordinator')
