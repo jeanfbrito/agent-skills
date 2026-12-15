@@ -114,11 +114,13 @@ def main(a):
         for p in filter(None, git('ls-files', '-z', '--full-name').split('\0')):  # -z: no quoting of non-ASCII names
             try:
                 with open(os.path.join(top, p), 'rb') as fh:
-                    data = fh.read()
+                    head = fh.read(8192)
+                    if b'\0' in head:  # a binary file holds no code to audit; do not read the rest of it
+                        continue
+                    data = head + fh.read()
             except OSError:
                 continue
-            if b'\0' not in data[:8192]:  # a binary file holds no code to audit
-                files.append((p, max(data.count(b'\n'), len(data) // 80)))  # a one-line bundle counts by its size
+            files.append((p, max(data.count(b'\n'), len(data) // 80)))  # a one-line bundle counts by its size
         for area, n, lines in plan(files, a.max_lines, len(prefix.split('/')) if prefix else 1):  # from the folder you are in
             print(f'{lines:7} lines {n:5} files  {area}')
         return
