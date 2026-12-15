@@ -203,7 +203,7 @@ def test():
         'a': [dict(group='nice', size='small', file='x', title='T one'), dict(group='must', size='large', file='y', title='T two')],
         'b': [dict(group='must', size='small', file='y', title='t  TWO'), dict(group='should', size='small', file='z', title='T three')]})
     rows = triage(st, {})
-    assert [(f['id'], f['title']) for f in rows] == [(1, 'T two'), (2, 'T three'), (3, 'T one')], rows  # one per key, ranked
+    assert [(f['id'], f['title']) for f in rows] == [(1, 't  TWO'), (2, 'T three'), (3, 'T one')], rows  # one per key (the must/small copy), ranked
     assert [f['title'] for f in triage(st, {key(rows[0]): {}})] == ['T three', 'T one']  # a drop stays out
     old = os.getcwd()
     with tempfile.TemporaryDirectory() as d:
