@@ -113,7 +113,7 @@ def main(a):
             except OSError:
                 continue
             if b'\0' not in data[:8192]:  # a binary file holds no code to audit
-                files.append((p, data.count(b'\n')))
+                files.append((p, max(data.count(b'\n'), len(data) // 80)))  # a one-line bundle counts by its size
         for area, n, lines in plan(files, a.max_lines, len(prefix.split('/')) if prefix else 1):  # from the folder you are in
             print(f'{lines:7} lines {n:5} files  {area}')
         return
@@ -321,6 +321,18 @@ def test():
                 run(cmd='round', area='x', file=str(r))
                 assert load('inspection.json', None).get('failed', []) == [], load('inspection.json', None)
             check('11 a failed area audited again leaves the list', f11)
+
+            def f12():  # a big file on one line (a minified bundle) counts by its size, not as zero lines
+                pathlib.Path(d, 'dist').mkdir()
+                pathlib.Path(d, 'dist', 'app.min.js').write_text('x' * 800000)
+                git('add', '-A')
+                import contextlib, io
+                out = io.StringIO()
+                with contextlib.redirect_stdout(out):
+                    run(cmd='plan', max_lines=4000)
+                line = next(x for x in out.getvalue().splitlines() if x.endswith(' dist'))
+                assert int(line.split()[0]) >= 10000, line
+            check('12 a one-line bundle counts by size', f12)
 
             for bad in ('{"findings": [{"group": "major"}]}', '{"findings": [{"group": "must", "size": "huge"}]}', 'none'):
                 r.write_text(bad)
