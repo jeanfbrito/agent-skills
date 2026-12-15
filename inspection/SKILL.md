@@ -16,7 +16,8 @@ user one list to decide on. You are the orchestrator. The rounds only read: noth
    size. An area that ends in `*` holds only the files directly in that folder. Merge very small areas with a neighbor. Put the areas in risk order: input from users, money, auth, data
    writes, background jobs, code shared between processes, then the rest.
 2. If `inspection.py next` prints an area (an inspection in progress, for example after a context reset), go to
-   "Rounds" and continue it.
+   "Rounds" and continue it. If it prints `DONE` and `inspection.py list` shows rows with no decision, go to
+   "Triage", and ask the user before a new start: a new start replaces those findings.
    Otherwise run `inspection.py start --area <path> --area <path> ... [--rounds N]`. It refuses to replace an
    inspection in progress. Give `--new` only when the user asks for a new inspection. Without `--rounds`, each area gets one
    round. A new inspection keeps the dropped findings of earlier inspections.
