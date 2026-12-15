@@ -119,7 +119,8 @@ def main(a):
         return
     if a.cmd == 'start':
         old = load('inspection.json', None)
-        if old and (old['done'] or old['decisions']) and not getattr(a, 'new', False):
+        left = [x for x in old['areas'] if x not in old['done']] if old else []
+        if old and old['done'] and left and len(old['done']) < old['rounds'] and not getattr(a, 'new', False):  # rounds left
             sys.exit(f"refused: an inspection is in progress ({len(old['done'])} of {len(old['areas'])} areas). "
                      'Continue it with next, or give --new to throw it away.')
         save('inspection.json', dict(areas=a.area, rounds=a.rounds or len(a.area), done=[], findings={}, decisions={}))
@@ -282,7 +283,7 @@ def test():
 
             def f8():  # start again by mistake, for example after a context reset: the rounds stay
                 r.write_text(json.dumps({'findings': []}))
-                run(cmd='start', area=['a'], rounds=None, new=True)
+                run(cmd='start', area=['a', 'b'], rounds=None, new=True)
                 run(cmd='round', area='a', file=str(r))
                 try:
                     run(cmd='start', area=['a'], rounds=None, new=False)
@@ -302,6 +303,14 @@ def test():
                 except SystemExit as e:
                     assert 'run the audit of this area again' in str(e), e
             check('9 a report is read once', f9)
+
+            def f10():  # a finished inspection does not block the next one
+                r.write_text(json.dumps({'findings': []}))
+                run(cmd='start', area=['a'], rounds=None, new=True)
+                run(cmd='round', area='a', file=str(r))
+                run(cmd='start', area=['b'], rounds=None, new=False)
+                assert load('inspection.json', None)['areas'] == ['b']
+            check('10 a finished inspection allows start', f10)
 
             for bad in ('{"findings": [{"group": "major"}]}', '{"findings": [{"group": "must", "size": "huge"}]}', 'none'):
                 r.write_text(bad)
