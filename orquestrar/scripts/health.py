@@ -474,6 +474,11 @@ def dispatch(a, orca, found, state, now, again=1800):
             started += 1
         except Exception as e:
             print('start failed:', d['title'], e, flush=True)
+            try:  # nobody reads the watch terminal at night: the coordinator must know
+                orca('terminal', 'send', '--terminal', a.coordinator, '--enter', '--text',
+                     f"Health watch stage 2 could not start {d['title']}: {e}. Start that review yourself.")
+            except Exception:
+                pass
     return started
 
 
@@ -561,12 +566,18 @@ def test():
         kb = pathlib.Path(d, 'kb'); kb.mkdir()
         (kb / 'ut-28 - Stairs.md').write_text('---\nid: UT-28\nstatus: Reviewing\n---\nLane: stairduck (D:/ut-wt/stairduck)\n')
 
+        told = []
+
         def bad_orca(*args, timeout=60):
+            if args[:2] == ('terminal', 'send'):
+                told.append(args[-1])
+                raise OSError('send failed too')  # a failed notice must not stop the pass
             raise subprocess.TimeoutExpired('orca', timeout)
         args = argparse.Namespace(dispatch=2, state=str(pathlib.Path(d, 'h.json')), kanban=str(kb), base='dev', lanes='', dry_run=False, run='r', coordinator='c')
         st = {'dispatched': {'old': now - 4000}}
         assert dispatch(args, bad_orca, fs[:1], st, now) == 0 and list(st['dispatched']) == ['28:review:#28 fix ended PASS (t1)'], st
         assert dispatch(args, bad_orca, fs[:1], st, now + 120) == 0  # the same review is not tried again
+        assert len(told) == 1 and '#28 lane review' in told[0], told
         pathlib.Path(d, 'dispatch-off').write_text('')
         assert dispatch(args, lambda *x, **k: 1 / 0, fs[:1], {}, now) == 0
     assert lane_of('-') is None and lane_of('bodyfall (D:/ut-wt/bodyfall, on limbstrength 4f336f28f)') == 'bodyfall'
