@@ -485,6 +485,8 @@ def to_dispatch(a, found, state, now, again=1800):
     root = os.getcwd()
     todo = plan_dispatch(found, read_cards(a.kanban), sent, now, root, pathlib.Path(root, '.localdev/workflow/plans'),
                          a.dispatch, again, a.base, a.lanes)
+    if a.dry_run:
+        return todo, set()  # a preview owns nothing: the coordinator still hears of every review
     return todo, {d['card'] for d in todo} | {k.split(':')[0] for k in sent}
 
 
@@ -492,7 +494,8 @@ def dispatch(a, orca, todo, state, now):
     """Start the reviews of to_dispatch. Returns how many started. A failed start does not stop the pass."""
     sent, started = state.setdefault('dispatched', {}), 0
     for d in todo:
-        sent[d['key']] = now  # before the start: a start that timed out but worked must not start a second review
+        if not a.dry_run:
+            sent[d['key']] = now  # before the start: a start that timed out but worked must not start a second review
         spec = pathlib.Path(a.state).with_name('dispatch-spec.txt')
         spec.write_text(d['spec'], encoding='utf-8')
         try:
@@ -628,6 +631,10 @@ def test():
         assert len(told) == 1 and '#28 lane review' in told[0], told
         pathlib.Path(d, 'dispatch-off').write_text('')
         assert to_dispatch(args, fs[:1], {}, now) == ([], set())
+        pathlib.Path(d, 'dispatch-off').unlink()
+        dry, st = argparse.Namespace(**{**vars(args), 'dry_run': True}), {}
+        todo, owned = to_dispatch(dry, fs[:1], st, now)
+        assert len(todo) == 1 and owned == set() and dispatch(dry, bad_orca, todo, st, now) == 1 and st['dispatched'] == {}
     assert lane_of('-') is None and lane_of('bodyfall (D:/ut-wt/bodyfall, on limbstrength 4f336f28f)') == 'bodyfall'
     assert next(x for x in next_steps(cards2, tasks2, ws2, {'codex': 2, 'grok': 3}) if x['card'] == '5')['why'].endswith('holds B.cpp')
     assert step_of('#19 conferência do plano v2 (Grok)') == 'plan-review' and step_of('#10c correção do QA (Codex)') == 'qa'
