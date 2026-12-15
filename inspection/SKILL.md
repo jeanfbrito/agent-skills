@@ -13,17 +13,12 @@ user one list to decide on. You are the orchestrator. The rounds only read: noth
 ## Start
 
 1. Run `inspection.py plan` in the repository (or in the folder that the user named). It prints the areas with their
-   size. An area that ends in `*` holds only the files directly in that folder. Merge very small areas with a neighbor. Put the areas in risk order: input from users, money, auth, data
-   writes, background jobs, code shared between processes, then the rest.
-2. If `inspection.py next` prints an area (an inspection in progress, for example after a context reset), go to
-   "Rounds" and continue it. The user can name a folder that does not hold that area. Then ask
-   the user first: continue the old inspection, or start a new one with `--new`. If it prints `DONE` and `inspection.py list` shows rows, go to "Triage" for rows with no
-   decision, and to "Act on the decisions" for `fix` and `ticket` rows (not `done` rows). A new start replaces all rows, so ask the
-   user first.
-   Otherwise run `inspection.py start --area '<path>' --area '<path>' ... [--rounds N]`. Quote each area: the shell
-   expands an area such as `b/*` into file names. It refuses to replace an
-   inspection in progress. Give `--new` only when the user asks for a new inspection. Without `--rounds`, each area gets one
-   round. A new inspection keeps the dropped findings of earlier inspections.
+   size. An area that ends in `*` holds only the files directly in that folder. Merge very small areas with a
+   neighbor. Put the areas in risk order: input from users, money, auth, data writes, background jobs, code shared
+   between processes, then the rest.
+2. Run `inspection.py start --area '<path>' --area '<path>' ... [--rounds N]`. Quote each area: the shell expands
+   an area such as `b/*` into file names. Without `--rounds`, each area gets one round. If `start` refuses because
+   an inspection is in progress, continue it at "Rounds", or give `--new` when the user wants a new one.
 
 ## Rounds
 
@@ -31,27 +26,27 @@ user one list to decide on. You are the orchestrator. The rounds only read: noth
    `DONE: <reason>`. On `DONE`, go to "Triage".
 2. Start one new `reviewer` subagent for each area, at the same time, with the prompt in "Auditor prompt". They change
    nothing, so they can run together.
-   Give each auditor the `k` of its area from `next`. Each area always has the same `k`. A late report of an earlier
-   auditor then lands only in the report file of its own area.
+   Give each auditor the `k` of its area from `next`.
 3. When an auditor ends, run `inspection.py round '<area>' <report path>`. Run the `round` commands one after another,
-   never at the same time. If it refuses the report, start the audit of that area again, once.
+   never at the same time: each command rewrites the state file. If it refuses the report, audit that area again, once.
    After a second refusal, run `inspection.py round '<area>' --failed`. That closes the area with no findings, and
    `list` names it as not audited.
-4. When all auditors of step 2 and their audits again of step 3 ended, go to step 1.
+4. When all auditors of this batch ended, go to step 1.
 
 ## Auditor prompt
 
 ```text
 Audit one area of a repository. Edit no file, except the report file.
-Repository: <path>. The area: <area path>. Find faults in the files of this area. An area that ends in `*` holds only the files directly in that folder. Read code outside the area only
+Repository: <path>. The area: <area path>. Find faults in the files of this area (an area that ends in `*` holds only the files directly in that folder).
+Read code outside the area only
 to follow a call, and report a fault there only when the area causes it.
 Do sections 1 to 3 of the instructions in this file: <newest
 ~/.claude/plugins/cache/ponytail/ponytail/*/skills/ponytail-audit/SKILL.md>. Do not write its section 4 text.
-Write only this JSON to <$(git rev-parse --absolute-git-dir)>/inspection-report-<k>.json:
+Write only this JSON to <git dir>/inspection-report-<k>.json:
 {"findings": [{"group": "must|should|nice", "size": "small|medium|large", "file": "path from the repository root", "line": 12,
   "title": "the claim in one line", "case": "input or state -> wrong result", "fix": "the smallest fix"}]}
 size is the work of the fix: small is under an hour, large is more than a day.
-The user dropped these findings before; do not report them again: <the drops from $(git rev-parse --git-common-dir)/inspection-drops.json, or "none">.
+The user dropped these findings before; do not report them again: <the drops from <git dir>/inspection-drops.json, or "none">.
 Your final message: the number of findings in each group, nothing more.
 ```
 
@@ -71,10 +66,9 @@ Your final message: the number of findings in each group, nothing more.
   If the current branch is the default branch, ask the user for a branch name first.
 - `ticket`: use the `jira` skill, and obey its rules for drafts, project and assignee. One ticket for each row,
   or one for each group of rows with one cause. Put the case and the fix of the row in the ticket.
-- `drop`: nothing more. Later inspections do not report it again.
+- `drop`: nothing more.
 
-After you fix or ticket a row, run `inspection.py decide <id> done`. A `done` row is never acted on again, and later
-inspections do not report a ticketed row again.
+Later inspections do not report `ticket` and `drop` rows again.
 
 Then report: the rows fixed (with commits), the tickets (with keys), the rows dropped, and the areas not covered.
 
