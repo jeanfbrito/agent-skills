@@ -6,7 +6,7 @@ Usage:
   inspection.py plan [--max-lines 4000]           suggests areas: folders of tracked files, big folders split
   inspection.py start --area <path>... [--rounds N]   areas in risk order; a new inspection keeps the drops
   inspection.py next [--n 3]                      prints the next areas not covered, or DONE: <reason>
-  inspection.py round <area> <report.json>        records the findings of one area
+  inspection.py round <area> <report.json>        records the findings of one area (--failed: closes it with none)
   inspection.py list                              writes and prints the triage list (dropped findings left out)
   inspection.py decide <id> fix|ticket|drop [--reason <text>]
   inspection.py test                              self-check
@@ -132,7 +132,11 @@ def main(a):
     elif a.cmd == 'round':
         if a.area not in st['areas']:
             sys.exit(f'{a.area} is not an area of this inspection')
-        st['findings'][a.area] = read_report(a.file)
+        if getattr(a, 'failed', False):  # the audit failed twice: close the area with no findings, and say so in list
+            st['findings'][a.area] = []
+            st.setdefault('failed', []).append(a.area)
+        else:
+            st['findings'][a.area] = read_report(a.file)
         st['done'] = [x for x in st['done'] if x != a.area] + [a.area]
         save('inspection.json', st)
         print(f"{a.area}: {len(st['findings'][a.area])} findings; {len(st['done'])} of {len(st['areas'])} areas covered")
@@ -141,6 +145,8 @@ def main(a):
         lines = ['| # | Group | Size | Where | Finding | Case | Fix | Decision |', '| --- | --- | --- | --- | --- | --- | --- | --- |']
         lines += [f"| {f['id']} | {f['group']} | {f['size']} | `{cell(f.get('file'))}:{cell(f.get('line'))}` | {cell(f.get('title'))} | {cell(f.get('case'))} | {cell(f.get('fix'))} | {f['decision']} |"
                   for f in rows]
+        if st.get('failed'):
+            lines += ['', 'Not audited: ' + ', '.join(st['failed'])]
         (gdir() / 'inspection-list.md').write_text('\n'.join(lines) + '\n')
         print('\n'.join(lines))
     elif a.cmd == 'decide':
@@ -246,6 +252,17 @@ def test():
                 assert 'café' in areas and 'img' not in areas, out.getvalue()
             check('5 plan skips binary files and reads any name', f5)
 
+            def f6():  # an area whose audit failed twice is closed, so next moves on and list names it
+                import contextlib, io
+                run(cmd='start', area=['x', 'y'], rounds=None, new=True)
+                run(cmd='round', area='x', file=None, failed=True)
+                out = io.StringIO()
+                with contextlib.redirect_stdout(out):
+                    run(cmd='next', n=1)
+                    run(cmd='list')
+                assert out.getvalue().split('\n')[0] == 'y' and 'Not audited: x' in out.getvalue(), out.getvalue()
+            check('6 a failed area does not loop', f6)
+
             for bad in ('{"findings": [{"group": "major"}]}', '{"findings": [{"group": "must", "size": "huge"}]}', 'none'):
                 r.write_text(bad)
                 try:
@@ -273,7 +290,8 @@ if __name__ == '__main__':
     sub.add_parser('next').add_argument('--n', type=int, default=1, help='areas for auditors that run at the same time')
     r = sub.add_parser('round')
     r.add_argument('area')
-    r.add_argument('file')
+    r.add_argument('file', nargs='?')
+    r.add_argument('--failed', action='store_true', help='the audit of this area failed twice: close it with no findings')
     sub.add_parser('list')
     d = sub.add_parser('decide')
     d.add_argument('id', type=int)

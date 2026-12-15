@@ -25,7 +25,8 @@ user one list to decide on. You are the orchestrator. The rounds only read: noth
 2. Start one new `reviewer` subagent for each area, at the same time, with the prompt in "Auditor prompt". They change
    nothing, so they can run together.
 3. When an auditor ends, run `inspection.py round <area> <report path>`. If it refuses the report, start the audit of that area again, once.
-   After a second refusal, record nothing for the area and say so in the triage report.
+   After a second refusal, run `inspection.py round <area> --failed`. That closes the area with no findings, and
+   `list` names it as not audited.
 4. When all auditors of step 2 ended, go to step 1.
 
 ## Auditor prompt
