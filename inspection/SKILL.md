@@ -13,29 +13,30 @@ user one list to decide on. You are the orchestrator. The rounds only read: noth
 ## Start
 
 1. Run `inspection.py plan` in the repository (or in the folder that the user named). It prints the areas with their
-   size. Merge very small areas with a neighbor. Put the areas in risk order: input from users, money, auth, data
+   size. An area that ends in `*` holds only the files directly in that folder. Merge very small areas with a neighbor. Put the areas in risk order: input from users, money, auth, data
    writes, background jobs, code shared between processes, then the rest.
 2. Run `inspection.py start --area <path> --area <path> ... [--rounds N]`. Without `--rounds`, each area gets one
    round. A new inspection keeps the dropped findings of earlier inspections.
 
 ## Rounds
 
-1. Run `inspection.py next`. It prints the next area, or `DONE: <reason>`. On `DONE`, go to "Triage".
-2. Start a new `reviewer` subagent with the prompt in "Auditor prompt". You can run up to 3 auditors at the same time
-   on different areas, because they change nothing. Take each area from `next` only after you record the area before it.
-3. Run `inspection.py round <area> <report path>`. If it refuses the report, start the audit of that area again, once.
+1. Run `inspection.py next --n 3`. It prints up to 3 areas that are not covered, or `DONE: <reason>`. On `DONE`, go to
+   "Triage".
+2. Start one new `reviewer` subagent for each area, at the same time, with the prompt in "Auditor prompt". They change
+   nothing, so they can run together.
+3. When an auditor ends, run `inspection.py round <area> <report path>`. If it refuses the report, start the audit of that area again, once.
    After a second refusal, record nothing for the area and say so in the triage report.
-4. Go to step 1.
+4. When all auditors of step 2 ended, go to step 1.
 
 ## Auditor prompt
 
 ```text
 Audit one area of a repository. Edit no file, except the report file.
-Repository: <path>. The area: <area path>. Find faults in the files of this area. Read code outside the area only
+Repository: <path>. The area: <area path>. Find faults in the files of this area. An area that ends in `*` holds only the files directly in that folder. Read code outside the area only
 to follow a call, and report a fault there only when the area causes it.
 Do sections 1 to 3 of the instructions in this file: <newest
 ~/.claude/plugins/cache/ponytail/ponytail/*/skills/ponytail-audit/SKILL.md>. Do not write its section 4 text.
-Write only this JSON to <git dir>/inspection-<area with / as ->.json:
+Write only this JSON to <git dir>/inspection-report-<area with / and * as ->.json:
 {"findings": [{"group": "must|should|nice", "size": "small|medium|large", "file": "path", "line": 12,
   "title": "the claim in one line", "case": "input or state -> wrong result", "fix": "the smallest fix"}]}
 size is the work of the fix: small is under an hour, large is more than a day.

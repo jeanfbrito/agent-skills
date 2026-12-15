@@ -5,7 +5,7 @@ decisions. The files are in the git folder, so git never commits them. Dropped f
 Usage:
   inspection.py plan [--max-lines 4000]           suggests areas: folders of tracked files, big folders split
   inspection.py start --area <path>... [--rounds N]   areas in risk order; a new inspection keeps the drops
-  inspection.py next                              prints the next area, or DONE: <reason>
+  inspection.py next [--n 3]                      prints the next areas not covered, or DONE: <reason>
   inspection.py round <area> <report.json>        records the findings of one area
   inspection.py list                              writes and prints the triage list (dropped findings left out)
   inspection.py decide <id> fix|ticket|drop [--reason <text>]
@@ -50,17 +50,18 @@ def key(f):
 
 
 def plan(files, max_lines):
-    """[(area, files, lines)]: top folders, and the subfolders of a folder above max_lines."""
+    """[(area, files, lines)]: top folders, and the subfolders of a folder above max_lines. An area that ends in '*'
+    holds only the files directly in that folder, so no two areas overlap."""
     def split(paths, depth):
         groups = collections.defaultdict(list)
         for p, n in paths:
             parts = p.split('/')
-            groups['/'.join(parts[:depth]) if len(parts) > depth else '/'.join(parts[:depth - 1]) or '.'].append((p, n))
+            groups['/'.join(parts[:depth]) if len(parts) > depth else '/'.join(parts[:depth - 1] + ['*'])].append((p, n))
         out = []
         for area, items in sorted(groups.items()):
             lines = sum(n for _, n in items)
             deeper = any(len(p.split('/')) > depth + 1 for p, _ in items)
-            out += split(items, depth + 1) if lines > max_lines and deeper and area != '.' else [(area, len(items), lines)]
+            out += split(items, depth + 1) if lines > max_lines and deeper and not area.endswith('*') else [(area, len(items), lines)]
         return out
     return split(files, 1)
 
@@ -82,13 +83,17 @@ def read_report(path):
     return findings
 
 
+def cell(v):
+    return str('' if v is None else v).replace('|', '\\|').replace('\n', ' ')
+
+
 def triage(st, drops):
     """Merged findings of all areas: one per key, dropped keys left out, ranked by group then size."""
     seen = {}
     for area in st['done']:
         for f in st['findings'].get(area, []):
             k = key(f)
-            if k not in drops and k not in seen:
+            if (k not in drops or k in st['decisions']) and k not in seen:  # dropped in this inspection: keep its id
                 seen[k] = dict(f, area=area)
     rows = sorted(seen.values(), key=lambda f: (GROUPS.index(f['group']), SIZES.index(f['size'])))
     for i, f in enumerate(rows, 1):
@@ -100,9 +105,10 @@ def triage(st, drops):
 def main(a):
     if a.cmd == 'plan':
         files = []
-        for p in git('ls-files').splitlines():
+        top = git('rev-parse', '--show-toplevel')
+        for p in git('ls-files', '--full-name').splitlines():  # repository paths, also when run in a subfolder
             try:
-                files.append((p, sum(1 for _ in open(p, errors='replace'))))
+                files.append((p, sum(1 for _ in open(os.path.join(top, p), errors='replace'))))
             except OSError:
                 pass
         for area, n, lines in plan(files, a.max_lines):
@@ -117,8 +123,9 @@ def main(a):
         sys.exit('no inspection here: run inspection.py start first')
     if a.cmd == 'next':
         left = [x for x in st['areas'] if x not in st['done']]
+        room = st['rounds'] - len(st['done'])
         print('DONE: every area is covered' if not left else
-              f"DONE: {st['rounds']} rounds done, not covered: {', '.join(left)}" if len(st['done']) >= st['rounds'] else left[0])
+              f"DONE: {st['rounds']} rounds done, not covered: {', '.join(left)}" if room <= 0 else '\n'.join(left[:min(a.n, room)]))
     elif a.cmd == 'round':
         if a.area not in st['areas']:
             sys.exit(f'{a.area} is not an area of this inspection')
@@ -129,7 +136,7 @@ def main(a):
     elif a.cmd == 'list':
         rows = triage(st, drops)
         lines = ['| # | Group | Size | Where | Finding | Case | Fix | Decision |', '| --- | --- | --- | --- | --- | --- | --- | --- |']
-        lines += [f"| {f['id']} | {f['group']} | {f['size']} | `{f.get('file')}:{f.get('line')}` | {f.get('title')} | {f.get('case', '')} | {f.get('fix', '')} | {f['decision']} |"
+        lines += [f"| {f['id']} | {f['group']} | {f['size']} | `{cell(f.get('file'))}:{cell(f.get('line'))}` | {cell(f.get('title'))} | {cell(f.get('case'))} | {cell(f.get('fix'))} | {f['decision']} |"
                   for f in rows]
         (gdir() / 'inspection-list.md').write_text('\n'.join(lines) + '\n')
         print('\n'.join(lines))
@@ -147,8 +154,25 @@ def main(a):
 
 
 def test():
+    t = {}  # one check for each round-1 finding; each runs alone, so one failure does not hide the others
+
+    def check(name, fn):
+        try:
+            fn()
+            t[name] = 'ok'
+        except BaseException as e:  # SystemExit too: the report names the failing check
+            t[name] = f'FAIL {type(e).__name__}: {e}'
+
+    def f2():  # a folder with files and subareas: the direct files get their own area name
+        got = plan([('b/r.py', 100), ('b/c/y.py', 900), ('b/d/z.py', 900), ('r.md', 5)], 1000)
+        assert got == [('*', 1, 5), ('b/*', 1, 100), ('b/c', 1, 900), ('b/d', 1, 900)], got
+    check('2 plan areas do not overlap', f2)
+
+    def f6():
+        assert cell('a | b\nc') == 'a \\| b c', cell('a | b\nc')
+    check('6 table cells escaped', f6)
     assert plan([('a/x.py', 10), ('b/c/y.py', 900), ('b/d/z.py', 900), ('r.md', 5)], 1000) == \
-        [('.', 1, 5), ('a', 1, 10), ('b/c', 1, 900), ('b/d', 1, 900)]
+        [('*', 1, 5), ('a', 1, 10), ('b/c', 1, 900), ('b/d', 1, 900)]
     st = dict(done=['a', 'b'], decisions={}, findings={
         'a': [dict(group='nice', size='small', file='x', title='T one'), dict(group='must', size='large', file='y', title='T two')],
         'b': [dict(group='must', size='small', file='y', title='t  TWO'), dict(group='should', size='small', file='z', title='T three')]})
@@ -170,6 +194,41 @@ def test():
             run(cmd='start', area=['a'], rounds=None)  # a new inspection keeps the drop
             run(cmd='round', area='a', file=str(r))
             assert [f.get('title') for f in triage(load('inspection.json', None), load('inspection-drops.json', {}))] == [None]
+            def f1():  # drop 1 then fix 3, in one answer: #3 is still the same row
+                three = [dict(group='must', size='small', file=f'f{i}', title=f't{i}') for i in (1, 2, 3)]
+                r.write_text(json.dumps({'findings': three}))
+                run(cmd='start', area=['a'], rounds=None)
+                run(cmd='round', area='a', file=str(r))
+                run(cmd='decide', id=1, what='drop', reason='x')
+                run(cmd='decide', id=3, what='fix', reason=None)
+                st2 = load('inspection.json', None)
+                assert st2['decisions'].get('f3|t3') == 'fix', st2['decisions']
+            check('1 ids stay stable after a drop', f1)
+
+            def f3():  # three auditors at once get three different areas
+                run(cmd='start', area=['x', 'y', 'z', 'w'], rounds=3)
+                import contextlib, io
+                out = io.StringIO()
+                with contextlib.redirect_stdout(out):
+                    run(cmd='next', n=3)
+                assert out.getvalue().split() == ['x', 'y', 'z'], out.getvalue()
+            check('3 next gives several areas', f3)
+
+            def f4():  # plan in a subfolder prints paths from the repository root
+                pathlib.Path(d, 'src', 'api').mkdir(parents=True)
+                pathlib.Path(d, 'src', 'api', 'h.py').write_text('x\n')
+                git('add', '-A')
+                import contextlib, io
+                out = io.StringIO()
+                os.chdir(pathlib.Path(d, 'src'))
+                try:
+                    with contextlib.redirect_stdout(out):
+                        run(cmd='plan', max_lines=4000)
+                finally:
+                    os.chdir(d)
+                assert out.getvalue().split()[-1] == 'src', out.getvalue()  # the old code printed 'api'
+            check('4 plan paths are repository paths', f4)
+
             for bad in ('{"findings": [{"group": "major"}]}', '{"findings": [{"group": "must", "size": "huge"}]}', 'none'):
                 r.write_text(bad)
                 try:
@@ -179,6 +238,8 @@ def test():
                     assert 'run the audit of this area again' in str(e), e
         finally:
             os.chdir(old)
+    bad = {k: v for k, v in t.items() if v != 'ok'}
+    assert not bad, bad
     print('ok')
 
 
@@ -192,7 +253,7 @@ if __name__ == '__main__':
     s = sub.add_parser('start')
     s.add_argument('--area', action='append', required=True)
     s.add_argument('--rounds', type=int)
-    sub.add_parser('next')
+    sub.add_parser('next').add_argument('--n', type=int, default=1, help='areas for auditors that run at the same time')
     r = sub.add_parser('round')
     r.add_argument('area')
     r.add_argument('file')
