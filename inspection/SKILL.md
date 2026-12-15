@@ -43,7 +43,7 @@ to follow a call, and report a fault there only when the area causes it.
 Do sections 1 to 3 of the instructions in this file: <newest
 ~/.claude/plugins/cache/ponytail/ponytail/*/skills/ponytail-audit/SKILL.md>. Do not write its section 4 text.
 Write only this JSON to <git dir>/inspection-report-<k>.json:
-{"findings": [{"group": "must|should|nice", "size": "small|medium|large", "file": "path", "line": 12,
+{"findings": [{"group": "must|should|nice", "size": "small|medium|large", "file": "path from the repository root", "line": 12,
   "title": "the claim in one line", "case": "input or state -> wrong result", "fix": "the smallest fix"}]}
 size is the work of the fix: small is under an hour, large is more than a day.
 The user dropped these findings before; do not report them again: <the drops from inspection-drops.json, or "none">.
