@@ -36,6 +36,7 @@ ERROR = re.compile(r'\b(LNK\d{4}|C\d{4}|MSB\d{4})\b')
 ACTIVE = {'planning', 'building', 'reviewing', 'fixing', 'planejando', 'construindo', 'revisando', 'corrigindo'}  # shortcut: Portuguese names of an older board, remove after migration
 DONE = {'ready', 'pronta'}
 IDLE_MIN, FROZEN_MIN, CARD_MIN, LOST_MIN, REPEAT_H = 10, 20, 30, 10, 24
+DONE_TASK = ('done', 'completed', 'failed', 'cancelled', 'canceled')
 # Minutes, about twice the 90th percentile of each step in a 404-task run. QA workers are standing roles: no budget.
 ESCALATE = 3  # failed reviews or QA runs after which the next fix or plan goes to Claude Opus
 BUDGET = {'plan': 40, 'review': 45, 'fix': 50, 'build': 75}
@@ -119,6 +120,28 @@ def worker_findings(w, now):
     return out
 
 
+def untrusted_findings(folders, trusted, agent='grok'):
+    """A worker folder that the agent does not trust. Grok stops there on "Do you trust this directory?" and never
+    becomes a worker, so no screen check can see it: check the folder before the worker starts."""
+    out = []
+    for f in sorted(set(folders)):
+        n = f.replace('/', chr(92)).rstrip(chr(92))
+        if not any(n.lower() == t.lower() or n.lower().startswith(t.lower().rstrip(chr(92)) + chr(92)) for t in trusted):
+            out.append(finding('untrusted', f'{agent} {f}', 'the folder is not in the trust file',
+                               f'Add the folder, or its parent, to the {agent} trust file before a worker starts there. '
+                               f'A worker in an untrusted folder waits on a prompt and never appears in the worker list.'))
+    return out
+
+
+def read_trusted(path):
+    """The folder names of a grok trusted_folders.toml. Missing file: no folder is trusted."""
+    try:
+        text = pathlib.Path(path).read_text(encoding='utf-8', errors='replace')
+    except OSError:
+        return []
+    return [m[1] for m in re.findall(r"\[folders\.(['\"])(.+?)\1\]", text)]
+
+
 def run_findings(workers, tasks, cards, limits, now, builders=('codex', 'grok')):
     """Findings that need more than one worker: free slots, shared errors, cards with no worker, lost results, review loops."""
     tasks = list(tasks)
@@ -131,6 +154,14 @@ def run_findings(workers, tasks, cards, limits, now, builders=('codex', 'grok'))
         if count.get(agent, 0) < limit:
             out.append(finding('free-slot', agent, f'{count.get(agent, 0)} of {limit} slots in use',
                                f'Start {limit - count.get(agent, 0)} {agent} workers on the next ready cards: backlog task list -s "To do" --ready --plain.'))
+    live = {w.get('dispatch') for w in workers}
+    for t in tasks:
+        d, started = t.get('dispatch'), iso(t.get('created_at'))
+        if d and d not in live and started and (now - started) / 60 >= LOST_MIN and t.get('state') not in DONE_TASK:
+            out.append(finding('no-worker', t.get('task_title') or d,
+                               f'dispatched {(now - started) / 60:.0f} min ago, still no worker',
+                               'The agent stopped before it registered: an untrusted folder, a login, or a crash. '
+                               'Read its terminal, fix the cause, and dispatch it again.'))
     seen = {}
     for w in workers:
         for code in {m for l in w['screen'] if re.search(r'(?i)error', l) for m in ERROR.findall(l)}:
@@ -541,6 +572,12 @@ def watch(a):
 
 def test():
     now = 1_000_000.0
+    # an untrusted worker folder: the agent stops on a prompt and never becomes a worker
+    trusted = ['C:\\Users\\Jean\\Documents\\Unreal Projects\\UnrealTarkov', 'D:\\ut-wt']
+    u = untrusted_findings(['D:/ut-wt/newlane', 'D:\\Unreal Projects\\UnrealTarkov-check2'], trusted)
+    assert [x['kind'] for x in u] == ['untrusted'] and 'check2' in u[0]['who'], u  # the lane is covered by its parent
+    assert untrusted_findings(['D:\\ut-wt\\a', 'C:\\Users\\Jean\\Documents\\Unreal Projects\\UnrealTarkov'], trusted) == []
+    assert [x['kind'] for x in untrusted_findings(['D:\\ut-wt\\a'], [])] == ['untrusted']  # no trust file: nothing is trusted
     base = dict(agent='claude', dispatch='ctx_1', task='task_1', title='#5 QA', open=True, requires_action=False, quiet_s=0, screen=[])
     idle = dict(base, quiet_s=900, screen=['● Waiting for QA-A to free the checkout.', '● full  $13.06  last $1.10  36m 45s   Review  Audit', '✻ Baked for 12s · done 09:18 · 1 shell still running', '❯'])
     f = worker_findings(idle, now)
@@ -558,6 +595,10 @@ def test():
     ws.append(dict(base, title='QA-A (integration and proofs)'))
     cards['4'] = dict(status='corrigindo', updated=now - 7200, review='', situation='fixed, back to QA-A')
     tasks = [dict(id='task_9', task_title='#3 fix round 1', completed_at=datetime.fromtimestamp(now - 3000, timezone.utc).isoformat())]
+    lost_task = dict(id='task_x', dispatch='ctx_gone', task_title='#56 build',
+                     created_at=datetime.fromtimestamp(now - 1800, timezone.utc).isoformat(), state='running')
+    nw = [x for x in run_findings(ws, tasks + [lost_task], cards, {'claude': 3, 'grok': 1}, now) if x['kind'] == 'no-worker']
+    assert len(nw) == 1 and '#56 build' in nw[0]['who'], nw
     kinds = sorted((x['kind'], x['who']) for x in run_findings(ws, tasks, cards, {'claude': 3, 'grok': 1}, now))
     assert kinds == [('free-slot', 'grok'), ('next-step', 'card 3'), ('next-step', 'card 7'), ('orphan-card', 'card 9'), ('review-loop', 'card 9'), ('shared-error', 'LNK1120')], kinds
     # dispatcher

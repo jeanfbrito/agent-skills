@@ -200,6 +200,11 @@ Choose by the task, then by the quota. The profile can change this table.
 | Work that needs a project skill or the tools of this session | Claude | `--agent claude --model claude-opus-5-5 --effort high` |
 | Second builder for hard code, review of a lane that Codex built | Claude | `--agent claude --model claude-opus-5-5 --effort xhigh` |
 
+- Before the first worker of a run, trust the folders where workers will run. A Grok worker in a folder that is not
+  in `~/.grok/trusted_folders.toml` stops on "Do you trust the contents of this directory?", never becomes a worker,
+  and no screen check can see it. Add the lane root (for example `D:\ut-wt`) and each QA copy: a trusted folder
+  covers its children. `health.py` reports `untrusted` for a folder that is not covered, and `no-worker` for a
+  dispatch that never registered.
 - The provider that built a lane does not review it. Codex reviews each Grok lane. Claude, and Grok as a second reader,
   review each Codex lane.
 - All three are subscriptions and unused quota is lost. Inside the limits, choose what gives the better result. Do not
