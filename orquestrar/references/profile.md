@@ -16,7 +16,8 @@ builder and QA spec: a worker reads its spec, not the repository's rules file.
 
 ## Agents
 One line for each row of "Who does what" in the skill: the agent, the model, the effort, and the exact
-`orca` flags. The worker cap and the quota stop of each agent. Which agent also pays for the coordinator. An agent
+`orca` flags. The worker cap and the quota stop of each agent. The trust file of each agent and the folders it
+must trust. The agent for `health.py --escalate`. Which agent also pays for the coordinator. An agent
 with no quota until a known time, with that time.
 
 ## Settles a doubt

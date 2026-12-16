@@ -38,7 +38,7 @@ DONE = {'ready', 'pronta'}
 IDLE_MIN, FROZEN_MIN, CARD_MIN, LOST_MIN, REPEAT_H = 10, 20, 30, 10, 24
 DONE_TASK = ('done', 'completed', 'failed', 'cancelled', 'canceled')
 # Minutes, about twice the 90th percentile of each step in a 404-task run. QA workers are standing roles: no budget.
-ESCALATE = 3  # failed reviews or QA runs after which the next fix or plan goes to Claude Opus
+ESCALATE = 3  # failed reviews or QA runs after which the next fix or plan goes to the --escalate agent
 BUDGET = {'plan': 40, 'review': 45, 'fix': 50, 'build': 75}
 VERDICT = re.compile(r'\b(PASS|FIX|FAIL)\b')
 
@@ -142,7 +142,7 @@ def read_trusted(path):
     return [m[1] for m in re.findall(r"\[folders\.(['\"])(.+?)\1\]", text)]
 
 
-def run_findings(workers, tasks, cards, limits, now, builders=('codex', 'grok')):
+def run_findings(workers, tasks, cards, limits, now, builders=('codex', 'grok'), escalate='claude'):
     """Findings that need more than one worker: free slots, shared errors, cards with no worker, lost results, review loops."""
     tasks = list(tasks)
     tasks_by_id = {t['id']: t for t in tasks}
@@ -154,11 +154,11 @@ def run_findings(workers, tasks, cards, limits, now, builders=('codex', 'grok'))
         if count.get(agent, 0) < limit:
             out.append(finding('free-slot', agent, f'{count.get(agent, 0)} of {limit} slots in use',
                                f'Start {limit - count.get(agent, 0)} {agent} workers on the next ready cards: backlog task list -s "To do" --ready --plain.'))
-    live = {w.get('dispatch') for w in workers}
+    live = {w.get('task') for w in workers}
     for t in tasks:
-        d, started = t.get('dispatch'), iso(t.get('created_at'))
-        if d and d not in live and started and (now - started) / 60 >= LOST_MIN and t.get('state') not in DONE_TASK:
-            out.append(finding('no-worker', t.get('task_title') or d,
+        started = iso(t.get('created_at'))
+        if t.get('status') == 'dispatched' and t['id'] not in live and started and (now - started) / 60 >= LOST_MIN:
+            out.append(finding('no-worker', t.get('task_title') or t['id'],
                                f'dispatched {(now - started) / 60:.0f} min ago, still no worker',
                                'The agent stopped before it registered: an untrusted folder, a login, or a crash. '
                                'Read its terminal, fix the cause, and dispatch it again.'))
@@ -203,8 +203,8 @@ def run_findings(workers, tasks, cards, limits, now, builders=('codex', 'grok'))
         fails = re.findall(r'\b(FIX|FAIL|PASS)\b', c.get('review', ''))
         if c['status'] in ACTIVE and fails.count('FIX') + fails.count('FAIL') >= 3 and fails[-1] != 'PASS':
             out.append(finding('review-loop', f'card {n}', f'{fails.count("FIX") + fails.count("FAIL")} failed reviews',
-                               'Give the next fix to Claude Opus in a new session, with the findings of every failed round. A card that Opus also fails twice goes to Blocked with a question for the user.'))
-    steps = next_steps(cards, tasks, workers, limits, builders, busy=busy_cards) if cards else []
+                               f'Give the next fix to {escalate} (the strongest model) in a new session, with the findings of every failed round. A card that it also fails twice goes to Blocked with a question for the user.'))
+    steps = next_steps(cards, tasks, workers, limits, builders, busy=busy_cards, escalate=escalate) if cards else []
     planned = {x['card'] for x in steps}
     out = [f for f in out if not (f['kind'] in ('lost-result', 'orphan-card') and f['who'].removeprefix('card ') in planned)]
     for x in steps:
@@ -221,7 +221,7 @@ NEXT = {('plan', None): 'plan-review', ('plan', 'PASS'): 'plan-review', ('plan-r
 OPEN_STATUS = ACTIVE | {'to do', 'a fazer'}
 
 
-def next_steps(cards, tasks, workers, limits, builders=('codex', 'grok'), reviews=2, busy=None):
+def next_steps(cards, tasks, workers, limits, builders=('codex', 'grok'), reviews=2, busy=None, escalate='claude'):
     """Stage 1 dispatcher, advice only. For each card with no open worker, the next pipeline step and a free agent for it.
 
     Rules (after orca-ensemble's dispatchPlan): a card is ready when its dependencies are Ready; a reviewer is never an
@@ -276,7 +276,7 @@ def next_steps(cards, tasks, workers, limits, builders=('codex', 'grok'), review
                 why += f'; {pool[0]} wrote it, so use a new {pool[0]} session'
         failed = sum(verdict_of(t.get('result')) in ('FIX', 'FAIL') for t in hist)
         if step in ('fix', 'plan') and failed >= ESCALATE:
-            out.append(dict(card=n, step=step, agent='claude', why=why + f'; {failed} failed rounds, so Claude Opus takes it (an extra worker if no slot)'))
+            out.append(dict(card=n, step=step, agent=escalate, why=why + f'; {failed} failed rounds, so {escalate} takes it (an extra worker if no slot)'))
             continue
         if step in ('fix', 'plan'):
             pool.sort(key=lambda a: a not in authors)  # the author fixes its own code or plan first
@@ -392,7 +392,10 @@ def collect(a, orca=None):
     limits = {k: int(v) for k, v in (x.split('=') for x in a.limits.split(',') if x)} if a.limits else {}
     found = [f for w in workers for f in worker_findings(w, now)]
     found += run_findings(workers, tasks.values(), read_cards(a.kanban) if a.kanban else {}, limits, now,
-                           tuple(a.builders.split(',')))
+                           tuple(a.builders.split(',')), a.escalate)
+    if 'grok' in limits:
+        folders = [t['worktreePath'] for t in terms.values() if t.get('worktreePath')] + ([a.lanes] if a.lanes else [])
+        found += untrusted_findings(folders, read_trusted(pathlib.Path.home() / '.grok' / 'trusted_folders.toml'))
     found = list({f['key']: f for f in reversed(found)}.values())[::-1]  # one line for each key
     for spec in filter(None, (a.disk or '').split(',')):
         drive, need = spec.split('=')
@@ -603,10 +606,12 @@ def test():
     ws.append(dict(base, title='QA-A (integration and proofs)'))
     cards['4'] = dict(status='corrigindo', updated=now - 7200, review='', situation='fixed, back to QA-A')
     tasks = [dict(id='task_9', task_title='#3 fix round 1', completed_at=datetime.fromtimestamp(now - 3000, timezone.utc).isoformat())]
-    lost_task = dict(id='task_x', dispatch='ctx_gone', task_title='#56 build',
-                     created_at=datetime.fromtimestamp(now - 1800, timezone.utc).isoformat(), state='running')
+    lost_task = dict(id='task_x', status='dispatched', task_title='#56 build',
+                     created_at=datetime.fromtimestamp(now - 1800, timezone.utc).isoformat())
     nw = [x for x in run_findings(ws, tasks + [lost_task], cards, {'claude': 3, 'grok': 1}, now) if x['kind'] == 'no-worker']
     assert len(nw) == 1 and '#56 build' in nw[0]['who'], nw
+    alive = [dict(base, task='task_x')]  # the same task with its worker registered
+    assert not [x for x in run_findings(alive, [lost_task], {}, {}, now) if x['kind'] == 'no-worker']
     # a merged card left on the board, and a card on hold that needs no next step
     held = {'8': dict(status='to do', updated=0, review='', hold='merge yes or no?')}
     assert not [x for x in run_findings(ws, tasks, held, {'claude': 3, 'grok': 1}, now) if x['kind'] == 'next-step']
@@ -730,6 +735,7 @@ if __name__ == '__main__':
         ap.add_argument('--kanban')
         ap.add_argument('--limits')
         ap.add_argument('--builders', default='codex,grok', help='agents for plan, build and fix, first choice first')
+        ap.add_argument('--escalate', default='claude', help='agent for a fix or plan after 3 failed rounds (the strongest model)')
         ap.add_argument('--disk')
         ap.add_argument('--state', default='.localdev/workflow/health.json')
         ap.add_argument('--environment')

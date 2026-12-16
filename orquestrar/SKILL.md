@@ -219,7 +219,8 @@ of one type and disagrees with the board, follow it and tell the user.
   that answers it and keep it with the project, so the next answer is a command and not an opinion.
 - **Run only the tests the change reaches.** Most projects have a tool for it, and the project's own rules name it:
   read them and put its command in the profile and in each spec. Run the affected set in one process during a fix
-  cycle, and the full suite once before a merge. A rule that lives only in the repository's rules file is not enough:
+  cycle. Before a merge, run the affected set of the whole lane once, and the full suite only when the tool says the
+  change reaches everything. A rule that lives only in the repository's rules file is not enough:
   a worker reads its spec.
 - **A noisy probe is not proof.** Before you revert a merged lane for a regression, run the same check on the base
   without the lane, with the same condition and enough runs to see the spread.
@@ -233,8 +234,10 @@ of one type and disagrees with the board, follow it and tell the user.
 ## Limits
 
 - Before the first worker of a run, trust the folders where workers will run. An agent in a folder that its trust
-  file does not cover stops on a question, never becomes a worker, and no screen check can see it. Trust the lane
-  root and each QA copy: a trusted folder covers its children.
+  file does not cover stops on a question, never becomes a worker, and no screen check can see it. For Grok the file
+  is `~/.grok/trusted_folders.toml` and the question is "Do you trust the contents of this directory?". Trust the lane
+  root and each QA copy: a trusted folder covers its children. `health.py` reports `untrusted` for a folder that it
+  does not cover.
 - The profile gives the number of workers and heavy jobs. Without one: six builders, eight
   read-only workers and one heavy job (full build, full test suite, VM) at a time.
 - Start about four workers at once, then the next group.
