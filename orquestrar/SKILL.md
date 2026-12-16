@@ -1,6 +1,6 @@
 ---
 name: orquestrar
-description: Coordinates Codex, Grok and Claude workers through Orca, from a reviewed plan to a reviewed result for each task. Use it when the user hands over a list of tasks for several agents, or asks to continue such a list. Triggered by "/orquestrar", "orquestra essa lista", "passa pro grok e pro codex".
+description: Coordinates Claude, Grok, Codex and other agent workers through Orca, from a reviewed plan to a reviewed result for each task. Use it when the user hands over a list of tasks for several agents, or asks to continue such a list. Triggered by "/orquestrar", "orquestra essa lista", "passa pro grok e pro codex".
 ---
 
 # Orquestrar
@@ -82,6 +82,9 @@ Each task follows this line: plan, build, review, fix, ready. Work as a line, no
   the user. Do not build them without approval. Start no audit after the last task settles.
 - Start each worker, read it, steer it and close it as [workers.md](references/workers.md) describes.
 - Review each delivery as [review.md](references/review.md) describes. A worker's report is not proof.
+- A QA worker fixes a small fault with a clear cause itself, in its lane, and runs the step again: the QA block of
+  [specs.md](references/specs.md) has the text. Send a second reader for that fix. Only a fault that is not small
+  goes back to the builder.
 
 After you start the workers that are ready, end your turn. Orca wakes you.
 
@@ -117,40 +120,18 @@ so a message that you do not read there is lost to you.
 The loop is a safety net, not the way you receive results. Start it with the first worker.
 Use the `loop` skill, every 10 minutes, with this text: "Orchestration round: follow the Round loop section of the orquestrar skill." In each round:
 
-0. Run `scripts/health.py` from the project folder with the run, the board folder, the slot limits and the disk minimums
-   (put the full command in the profile). Do the action of each finding before the other steps. It finds stuck
-   workers: questions, usage limits, network errors, failed hooks, idle or frozen screens. It also finds free slots, the
-   same error in several lanes, lost results, cards with no worker and review loops. For `REPEAT`, see "Fix a repeated
-   fault" below.
-   It also gives the next step of each card with no worker, and a free agent for it (`NEXT-STEP`). It follows the
-   pipeline plan, plan review, build, two reviews, QA, merge. A reviewer comes from another model than the author, or
-   from a new session. A build waits while another open build holds one of its files. A worker past its time budget
-   gets `OVER-BUDGET`: send it the stop order.
-   With `--dispatch N` (stage 2), the watch itself starts up to N read-only reviews per pass, lane reviews and plan
-   reviews, and their results go to you. Give `--base <branch>` (what a lane review compares against) and
-   `--lanes <folder>` (the folder of the lane worktrees). A file `dispatch-off` next to the state file stops it. Plans, builds, fixes,
-   QA and merges stay with you.
-   A QA worker fixes a small fault with a clear cause itself, in the lane, and runs the step again. The QA block of
-   [specs.md](references/specs.md) has the text. A second reader reviews that fix. Only a fault that is not small goes back.
-   After 3 failed reviews or QA runs, the next fix or plan goes to Claude Opus in a new session. Give it the
-   findings of every failed round. Start an extra Claude worker when no slot is free. When Opus also fails twice, set the card to
-   `Blocked` with a question for the user.
-   At the start of the run, also start it in its own terminal with `--watch 120 --coordinator <your handle>`, inside a
-   restart loop: the watch exits by itself when `health.py` changes, and the loop starts the new code. A watch outside
-   a loop keeps the old code and sends old findings. Then it
-   reminds an idle worker of its open task, at most twice, and it sends you its findings when your turn ends. It never
-   types into a turn. Do not wait in a command for a worker: end your turn, and the watch or `worker_done` wakes you.
-   Run it in a loop that starts it again after it exits: a worker that kills stray Python processes stops it too.
-1. Compare the full `orca orchestration task-list` with the board. A finished task with no next step is a lost
+1. Run `scripts/health.py` (the full command is in the profile). Do the action of each finding before the other
+   steps. See [health.md](references/health.md) for what it reports and how to run its watch.
+2. Compare the full `orca orchestration task-list` with the board. A finished task with no next step is a lost
    result: read it and start the next step now. If you made tasks with `--deps`, start also what `task-list --ready`
    shows. Do not make a build depend on a review, because a review that finds faults also counts as a success.
-2. Find workers that gave no sign for 30 minutes. Follow "A silent worker" in [workers.md](references/workers.md).
-3. Fill the free slots.
+3. Find workers that gave no sign for 30 minutes. Follow "A silent worker" in [workers.md](references/workers.md).
+4. Fill the free slots.
    A worker that waits for another one for more than 10 minutes counts as free. A failed integration drops only the lane
    that causes it. See "Do not wait on a fault" in [review.md](references/review.md).
-4. When a stage blocks the run for more than one round (a queue, a build, a QA step), time its parts before you ask
+5. When a stage blocks the run for more than one round (a queue, a build, a QA step), time its parts before you ask
    for more workers or more machines. More capacity on the wrong stage buys nothing.
-5. Update the board. If nothing changed, write one short line and stop.
+6. Update the board. If nothing changed, write one short line and stop.
 
 ### Fix a repeated fault
 
@@ -199,56 +180,62 @@ of each running worker with its task. If an app has a queue, add a table with th
 
 ## Who does what
 
-Choose by the task, then by the quota. The profile can change this table.
+Choose by the kind of work. The profile names the agent, the model and the effort of each row, because the roster
+changes with the machine and the quota of the day. Never write a model id in this skill.
 
-| Task | Worker | Flags |
-| --- | --- | --- |
-| Hard code: concurrency, performance, unknown cause, design | Codex | `--agent codex --model gpt-6.3-astra --effort xhigh` |
-| Review of a plan or of a lane, audit for small faults | Codex | `--agent codex --model gpt-6.3-astra --effort max` |
-| Clear, bounded work: tools, tests, data, docs, a fix with a known cause | Grok | `--agent grok --model grok-4.7 --effort xhigh` |
-| Research, inventory, first triage | Grok | `--agent grok --model grok-4.7 --effort high` |
-| Work that needs a project skill or the tools of this session | Claude | `--agent claude --model claude-opus-5-5 --effort high` |
-| Second builder for hard code, review of a lane that Codex built | Claude | `--agent claude --model claude-opus-5-5 --effort xhigh` |
+| Kind of work | Needs |
+| --- | --- |
+| Hard code: concurrency, performance, unknown cause, design | the strongest reasoning model, high effort |
+| Strict review of a plan or of a lane, audit for small faults | a strong model, highest effort, not the author |
+| Second reader of a review | any other capable model |
+| Clear, bounded work: tools, tests, data, docs, a fix with a known cause | a fast model, high effort |
+| Research, inventory, first triage | a fast model |
+| Work that needs a project skill or the tools of this session | the agent that loads them |
 
-- Before a merge, the check that proves the lane must run on the real artifact. A compile without link, a dry run
-  or a proxy scene can pass when the real build fails. The QA spec names the real build.
-- A user approval holds for the values that the user saw. When QA measures a larger change than the approved one,
-  show the new evidence and ask again before the merge.
-- Before you revert a merged lane for a regression, run the same check on the base without the lane. Use the same
-  condition and enough runs to see the spread. A noisy probe is not proof.
-- Measure before you call something slow, and before you change it. A stage that nobody timed is a guess: name the
-  stages, time each one on the real artifact, and report the numbers with the finding. A rate from the past
-  (cards per hour, tests per minute) is the only honest base for an estimate. When a question about speed or cost
-  comes back a second time, write the probe that answers it and keep it with the project, so the next answer is a
-  command and not an opinion.
-- Route a retry by what failed, not by cost. When several rounds of the strongest model already failed on a card,
+- The worker that built a lane does not review it. A second reader comes from another model, or a new session.
+- Start a build or a fix at a middle effort. Raise it one level only after a failure that needs more reasoning, and
+  write an `Effort:` line on the card.
+- Unused subscription quota is lost. Inside the limits of the profile, choose what gives the better result. Do not
+  lower the model or the effort to save tokens. Spend spare quota on quality: a second review for a risky lane, or one
+  hard task given to two models in separate lanes, keeping the better result.
+- The profile gives the worker cap and the quota stop of each agent, and whether one of them also pays for you.
+  Without a profile, run at most two of the agent you run on and stop it at 85% of its window
+  (`orca account list --json` gives `usedPercent`).
+- When an agent has no quota until a known time, write that time in the profile, give its rows to the fallback, and
+  ignore its free-slot findings until then. Do not change accounts.
+- Before the first batch on a new machine or model, start one small worker and check that it reports.
+
+If the profile keeps a scoreboard file, add a line after each task: date, task type, worker, effort, result of the
+first review (pass, fix, fail) and real faults found. Read it before you assign a list. If it has five or more tasks
+of one type and disagrees with the board, follow it and tell the user.
+
+## Proof
+
+- **Prove a lane on the real artifact.** A compile without link, a dry run or a proxy scene can pass where the real
+  build fails. The QA spec names the real build.
+- **Measure before you call something slow, and before you change it.** Name the stages, time each one on the real
+  artifact, and report the numbers with the finding. A rate from the past (cards per hour, tests per minute) is the
+  only honest base for an estimate. When a question about speed or cost comes back a second time, write the probe
+  that answers it and keep it with the project, so the next answer is a command and not an opinion.
+- **Run only the tests the change reaches.** Most projects have a tool for it, and the project's own rules name it:
+  read them and put its command in the profile and in each spec. Run the affected set in one process during a fix
+  cycle, and the full suite once before a merge. A rule that lives only in the repository's rules file is not enough:
+  a worker reads its spec.
+- **A noisy probe is not proof.** Before you revert a merged lane for a regression, run the same check on the base
+  without the lane, with the same condition and enough runs to see the spread.
+- **A user approval holds for the values that the user saw.** When a check measures a larger change than the
+  approved one, show the new evidence and ask again before the merge.
+- **Route a retry by what failed, not by cost.** When several rounds of the strongest model already failed on a card,
   a cheaper model is unlikely to do better: change the approach or the evidence, not only the agent. Give the next
   pass a different rule to work from, a reference implementation, or a measurement that the earlier rounds lacked.
   Setup, fixture and data faults are the exception: they need care, not reasoning, so a cheaper worker fits them.
-- Before the first worker of a run, trust the folders where workers will run. A Grok worker in a folder that is not
-  in `~/.grok/trusted_folders.toml` stops on "Do you trust the contents of this directory?", never becomes a worker,
-  and no screen check can see it. Add the lane root (for example `D:\ut-wt`) and each QA copy: a trusted folder
-  covers its children. `health.py` reports `untrusted` for a folder that is not covered, and `no-worker` for a
-  dispatch that never registered.
-- The provider that built a lane does not review it. Codex reviews each Grok lane. Claude, and Grok as a second reader,
-  review each Codex lane.
-- All three are subscriptions and unused quota is lost. Inside the limits, choose what gives the better result. Do not
-  lower the model or the effort to save tokens.
-- Spend spare quota on quality. Give a risky lane a second review, or give one hard task to two providers in separate
-  lanes and keep the better result.
-- Claude also pays for you. Run at most two Claude workers. When its weekly use passes 85%, start no more of them.
-  `orca account list --json` gives `usedPercent` for each window.
-- If a provider stops on quota or login: Codex -> Claude, Grok -> Codex, Claude -> Codex. For a review, use the
-  remaining provider that did not build the lane. Tell the user. Do not change accounts.
-- Before the first batch on a new machine or model, start one small worker and check that it reports.
-
-After each task, add a line to `placar.csv` in the folder of this skill. The columns are date, task type, worker, effort,
-result of the first review (pass, fix, fail) and real faults found. Create it with that header if it does not exist. Read it before you assign a list. If it has five or more tasks of one
-type and disagrees with the board, follow it and tell the user.
 
 ## Limits
 
-- The profile gives the number of workers and heavy jobs. Without one: six builders (two for each provider), eight
+- Before the first worker of a run, trust the folders where workers will run. An agent in a folder that its trust
+  file does not cover stops on a question, never becomes a worker, and no screen check can see it. Trust the lane
+  root and each QA copy: a trusted folder covers its children.
+- The profile gives the number of workers and heavy jobs. Without one: six builders, eight
   read-only workers and one heavy job (full build, full test suite, VM) at a time.
 - Start about four workers at once, then the next group.
 - Check the free disk space before each new lane. At the floor that the profile gives, start no new lane and

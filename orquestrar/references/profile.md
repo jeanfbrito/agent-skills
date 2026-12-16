@@ -11,6 +11,13 @@ How to make a lane, where it goes, how to merge it. Commands that fail here.
 
 ## Checks
 Fast check for each kind of change. Full check, and when it runs.
+The command that runs only the tests a change reaches, and the one that runs the full suite. Copy both into every
+builder and QA spec: a worker reads its spec, not the repository's rules file.
+
+## Agents
+One line for each row of "Who does what" in the skill: the agent, the model, the effort, and the exact
+`orca` flags. The worker cap and the quota stop of each agent. Which agent also pays for the coordinator. An agent
+with no quota until a known time, with that time.
 
 ## Settles a doubt
 The source that decides a behavior or a value, where it is, and what it does not cover.
