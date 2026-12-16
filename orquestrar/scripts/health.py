@@ -189,11 +189,14 @@ def run_findings(workers, tasks, cards, limits, now, builders=('codex', 'grok'))
         for n in numbers(t.get('task_title')):
             c = cards.get(n)
             done = iso(t.get('completed_at'))
-            if c and done and n not in busy_cards and done - c['updated'] > LOST_MIN * 60 and now - done > LOST_MIN * 60 and c['status'] not in DONE:
+            if c and done and n not in busy_cards and not c.get('hold') and done - c['updated'] > LOST_MIN * 60 and now - done > LOST_MIN * 60 and c['status'] not in DONE:
                 lost.add(n)
                 out.append(finding('lost-result', f'card {n}', f'{t["task_title"]} finished {int((now - done) // 60)} min ago, after the last change of the card',
                                    f'Read the result of {t["id"]} (task-list --full) and start the next step of card {n}.'))
     for n, c in cards.items():
+        if c['status'] in DONE and re.match(r'(?i)merged\b', c.get('situation', '')) and now - c['updated'] > CARD_MIN * 60:
+            out.append(finding('archive', f'card {n}', 'merged and still on the board',
+                               f'When its post-merge checks pass, archive it: backlog task archive <prefix>-{n}. A merged card left in Ready looks like open work.'))
         if c['status'] in ACTIVE and n not in busy_cards and n not in lost and now - c['updated'] > CARD_MIN * 60:
             out.append(finding('orphan-card', f'card {n}', f'{c["status"]} with no worker for {int((now - c["updated"]) // 60)} min',
                                f'Start the next step of card {n}, or move it to the status that is true.'))
@@ -232,7 +235,7 @@ def next_steps(cards, tasks, workers, limits, builders=('codex', 'grok'), review
     done = [t for t in tasks if t.get('completed_at')]
     out = []
     for n, c in sorted(cards.items(), key=lambda kv: int(kv[0])):
-        if c['status'] not in OPEN_STATUS or n in busy:
+        if c['status'] not in OPEN_STATUS or n in busy or c.get('hold'):
             continue
         hist = sorted((t for t in done if n in numbers(t.get('task_title')) and step_of(t.get('task_title'))),
                       key=lambda t: iso(t['completed_at']))
@@ -318,7 +321,7 @@ def read_cards(folder):
         if 'id' in v:
             try:
                 updated = iso(v.get('updated_date') or v.get('created_date'))
-            except ValueError:  # a hand-edited date must not stop every pass; the card counts as old
+            except ValueError:  # a hand-edited date must not stop every pass; the file time below counts
                 updated = 0
             cards[re.search(r'\d+', v['id'])[0]] = dict(status=v.get('status', '').lower(), updated=updated,
                                                         review=rev[1] if rev else '', situation=sit[1] if sit else '',
@@ -550,7 +553,12 @@ def dispatch(a, orca, todo, state, now):
 def watch(a):
     orca = make_orca(a)
     state_file = pathlib.Path(a.state)
+    me = pathlib.Path(__file__)
+    born = me.stat().st_mtime
     while True:
+        if me.stat().st_mtime != born:  # an old copy kept sending fixed findings for a day (2026-12-15)
+            print(time.strftime('%H:%M'), 'health.py changed: exit, so the restart loop starts the new code', flush=True)
+            return 0
         try:
             found, workers = collect(a, orca)
             screen = orca('terminal', 'read', '--terminal', a.coordinator)['terminal']['tail']
@@ -599,6 +607,11 @@ def test():
                      created_at=datetime.fromtimestamp(now - 1800, timezone.utc).isoformat(), state='running')
     nw = [x for x in run_findings(ws, tasks + [lost_task], cards, {'claude': 3, 'grok': 1}, now) if x['kind'] == 'no-worker']
     assert len(nw) == 1 and '#56 build' in nw[0]['who'], nw
+    # a merged card left on the board, and a card on hold that needs no next step
+    held = {'8': dict(status='to do', updated=0, review='', hold='merge yes or no?')}
+    assert not [x for x in run_findings(ws, tasks, held, {'claude': 3, 'grok': 1}, now) if x['kind'] == 'next-step']
+    merged = {'6': dict(status='ready', updated=now - 3600, review='', situation='merged abc1234')}
+    assert [x['kind'] for x in run_findings([], [], merged, {}, now)] == ['archive']
     kinds = sorted((x['kind'], x['who']) for x in run_findings(ws, tasks, cards, {'claude': 3, 'grok': 1}, now))
     assert kinds == [('free-slot', 'grok'), ('next-step', 'card 3'), ('next-step', 'card 7'), ('orphan-card', 'card 9'), ('review-loop', 'card 9'), ('shared-error', 'LNK1120')], kinds
     # dispatcher
