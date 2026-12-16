@@ -130,10 +130,14 @@ Use the `loop` skill, every 10 minutes, with this text: "Orchestration round: fo
    reviews, and their results go to you. Give `--base <branch>` (what a lane review compares against) and
    `--lanes <folder>` (the folder of the lane worktrees). A file `dispatch-off` next to the state file stops it. Plans, builds, fixes,
    QA and merges stay with you.
+   A QA worker fixes a small fault with a clear cause itself, in the lane, and runs the step again. The QA block of
+   [specs.md](references/specs.md) has the text. A second reader reviews that fix. Only a fault that is not small goes back.
    After 3 failed reviews or QA runs, the next fix or plan goes to Claude Opus in a new session. Give it the
    findings of every failed round. Start an extra Claude worker when no slot is free. When Opus also fails twice, set the card to
    `Blocked` with a question for the user.
-   At the start of the run, also start it in its own terminal with `--watch 120 --coordinator <your handle>`. Then it
+   At the start of the run, also start it in its own terminal with `--watch 120 --coordinator <your handle>`, inside a
+   restart loop: the watch exits by itself when `health.py` changes, and the loop starts the new code. A watch outside
+   a loop keeps the old code and sends old findings. Then it
    reminds an idle worker of its open task, at most twice, and it sends you its findings when your turn ends. It never
    types into a turn. Do not wait in a command for a worker: end your turn, and the watch or `worker_done` wakes you.
    Run it in a loop that starts it again after it exits: a worker that kills stray Python processes stops it too.
@@ -174,7 +178,11 @@ exist, create it as [board.md](references/board.md) shows. That page also has th
   through Orca and never run `backlog`.
 - Statuses: `To do`, `Planning`, `Building`, `Reviewing`, `Fixing`, `Waiting for you`, `Blocked`, `Ready`.
   `Waiting for you` means that only the user can give the next step. `Ready` means committed, reviewed and checked as far
-  as possible without the user. After a merge, the card stays in `Ready` and `Progress` says `merged`.
+  as possible without the user. After a merge, run the post-merge checks of the repository. When they pass, write
+  `merged <sha>` in `Progress` and archive the card, so that the board shows open work only. `health.py` reports
+  `archive` for a merged card that stays on the board, because it looks like open work.
+- A card that waits for a choice of the user gets a `Hold: <the question>` line. `health.py` gives it no next step.
+  Remove the line when the user answers.
 - Change the card at each change of state, before you start the next step.
 - The notes of a card hold the situation of now, one line for each field: `Progress`, `Lane`, `Commit`, `Review`,
   `Checks`, `Missing`. Replace them. Put history in a comment.
@@ -200,6 +208,16 @@ Choose by the task, then by the quota. The profile can change this table.
 | Work that needs a project skill or the tools of this session | Claude | `--agent claude --model claude-opus-5-5 --effort high` |
 | Second builder for hard code, review of a lane that Codex built | Claude | `--agent claude --model claude-opus-5-5 --effort xhigh` |
 
+- Before a merge, the check that proves the lane must run on the real artifact. A compile without link, a dry run
+  or a proxy scene can pass when the real build fails. The QA spec names the real build.
+- A user approval holds for the values that the user saw. When QA measures a larger change than the approved one,
+  show the new evidence and ask again before the merge.
+- Before you revert a merged lane for a regression, run the same check on the base without the lane. Use the same
+  condition and enough runs to see the spread. A noisy probe is not proof.
+- Route a retry by what failed, not by cost. When several rounds of the strongest model already failed on a card,
+  a cheaper model is unlikely to do better: change the approach or the evidence, not only the agent. Give the next
+  pass a different rule to work from, a reference implementation, or a measurement that the earlier rounds lacked.
+  Setup, fixture and data faults are the exception: they need care, not reasoning, so a cheaper worker fits them.
 - Before the first worker of a run, trust the folders where workers will run. A Grok worker in a folder that is not
   in `~/.grok/trusted_folders.toml` stops on "Do you trust the contents of this directory?", never becomes a worker,
   and no screen check can see it. Add the lane root (for example `D:\ut-wt`) and each QA copy: a trusted folder

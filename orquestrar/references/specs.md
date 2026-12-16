@@ -20,6 +20,8 @@ If the code does not match this spec, or the plan looks wrong, ask with `orca or
 choose another approach alone. Do not wait for the user in this terminal. Do not wait in a command
 for another worker. Say in one line what you wait for and end your turn.
 Time budget: <N> minutes. When it passes, commit what passes its checks, report the rest as partial and stop.
+Prove a claim about real data (map geometry, assets, clips) with the real data in the product's own engine or scene,
+not with a model that you write: a model can only agree with itself. Use the project's existing scene or crop tool.
 A message with the subject "status" gets a one-line answer. Then continue.
 ```
 
@@ -62,6 +64,18 @@ The first line is PASS or FIX. PASS means no blocker and no should fix. List the
 Findings of the last review: <list>. The new commit is <hash>.
 First say for each finding: closed or open, with the evidence. Then review only the new changes and what they affect.
 A new blocker needs new evidence. The first line is PASS or FIX, with the same meaning as before.
+```
+
+## QA
+
+```text
+QA of card #<n> on <lane> at <hash>, in <QA worktree>. Steps: <the real build, the tests, the scene checks>.
+When a step fails, find its cause first. When the cause is clear and the fix is small (a few lines, a known cause, a
+test-side or driver fault), fix it in the lane <lane path>: add a test that fails before the fix, commit with
+`git commit -- <paths>`, rebuild, and run the failed step and the steps after it again. Report each fix as its own
+section with the commit, so that a second reader can review it. When the fix is not small, or the cause is unclear,
+stop and report FAIL with the cause: the card goes back to its builder. Do not change a limit or an expected value to
+make a check pass.
 ```
 
 ## Audit (read-only)
