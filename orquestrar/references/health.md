@@ -44,4 +44,4 @@ process, not the screen, to see whether it runs.
 After 3 failed reviews or QA runs, the next fix or plan goes to the strongest model in a new session. Name it with
 `--escalate <agent>` (default `claude`). Give it the
 findings of every failed round. Start an extra worker when no slot is free. When that model also fails twice, set the
-card to `Blocked` with a question for the user.
+card to `Blocked` with one line on what would unblock it (see "Decide a doubt" in the skill).

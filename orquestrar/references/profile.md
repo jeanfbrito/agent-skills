@@ -24,7 +24,11 @@ with no quota until a known time, with that time.
 The source that decides a behavior or a value, where it is, and what it does not cover.
 
 ## Only the user
-Apps that must not open or close, approvals, visual or feel tests.
+Apps that must not open or close, and other actions of the "Only the user" row of the skill's tier table. The folder
+where the pictures of merged visual results wait for the user.
+
+## Decision log
+One line for each decision that the skill's tier table lets you take: the date, the card, the choice and the reason.
 
 ## Machine
 Workers at the same time, heavy jobs at the same time, minimum free space for each disk.

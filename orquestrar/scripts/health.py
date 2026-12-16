@@ -203,7 +203,7 @@ def run_findings(workers, tasks, cards, limits, now, builders=('codex', 'grok'),
         fails = re.findall(r'\b(FIX|FAIL|PASS)\b', c.get('review', ''))
         if c['status'] in ACTIVE and fails.count('FIX') + fails.count('FAIL') >= 3 and fails[-1] != 'PASS':
             out.append(finding('review-loop', f'card {n}', f'{fails.count("FIX") + fails.count("FAIL")} failed reviews',
-                               f'Give the next fix to {escalate} (the strongest model) in a new session, with the findings of every failed round. A card that it also fails twice goes to Blocked with a question for the user.'))
+                               f'Give the next fix to {escalate} (the strongest model) in a new session, with the findings of every failed round. A card that it also fails twice goes to Blocked, with one line on what would unblock it.'))
     steps = next_steps(cards, tasks, workers, limits, builders, busy=busy_cards, escalate=escalate) if cards else []
     planned = {x['card'] for x in steps}
     out = [f for f in out if not (f['kind'] in ('lost-result', 'orphan-card') and f['who'].removeprefix('card ') in planned)]

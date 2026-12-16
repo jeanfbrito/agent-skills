@@ -43,7 +43,7 @@ evidence. This stops endless rounds on code that did not change.
   change the same function, one starts from the commit of the other.
 - `Missing` names each proof that is missing and who can give it.
 
-## 5. Merge, after the user approves
+## 5. Merge when it passes
 
 Merge one lane at a time, with the procedure of the repository. Run the check on the result after each one, because two
 lanes that pass alone can fail together. Merge a shared interface before the lanes that use it. For a conflict, read both
