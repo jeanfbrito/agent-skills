@@ -148,7 +148,9 @@ Use the `loop` skill, every 10 minutes, with this text: "Orchestration round: fo
 3. Fill the free slots.
    A worker that waits for another one for more than 10 minutes counts as free. A failed integration drops only the lane
    that causes it. See "Do not wait on a fault" in [review.md](references/review.md).
-4. Update the board. If nothing changed, write one short line and stop.
+4. When a stage blocks the run for more than one round (a queue, a build, a QA step), time its parts before you ask
+   for more workers or more machines. More capacity on the wrong stage buys nothing.
+5. Update the board. If nothing changed, write one short line and stop.
 
 ### Fix a repeated fault
 
@@ -214,6 +216,11 @@ Choose by the task, then by the quota. The profile can change this table.
   show the new evidence and ask again before the merge.
 - Before you revert a merged lane for a regression, run the same check on the base without the lane. Use the same
   condition and enough runs to see the spread. A noisy probe is not proof.
+- Measure before you call something slow, and before you change it. A stage that nobody timed is a guess: name the
+  stages, time each one on the real artifact, and report the numbers with the finding. A rate from the past
+  (cards per hour, tests per minute) is the only honest base for an estimate. When a question about speed or cost
+  comes back a second time, write the probe that answers it and keep it with the project, so the next answer is a
+  command and not an opinion.
 - Route a retry by what failed, not by cost. When several rounds of the strongest model already failed on a card,
   a cheaper model is unlikely to do better: change the approach or the evidence, not only the agent. Give the next
   pass a different rule to work from, a reference implementation, or a measurement that the earlier rounds lacked.
