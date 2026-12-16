@@ -64,10 +64,13 @@ setup script — don't try to "fix" the token yourself.
   `--current` or `--state active,future`). For historical sprint
   analytics, fall back to `/rest/agile/1.0/board/<id>/sprint?startAt=N`
   directly via curl.
-- **Pagination on `issue list`.** `--paginate <page>:<limit>` — `<limit>`
-  is capped at 100 (passing larger errors with `Format <from>:<limit>,
-where <from> is optional and <limit> must be between 1 and 100`). For
-  "all" loop pages: `--paginate 1:100`, `--paginate 2:100`, etc.
+- **`issue list` stops at 100 rows, and paging does not work.**
+  `--paginate <from>:<limit>` caps `<limit>` at 100. On Jira Cloud the
+  `<from>` offset is ignored: `--paginate 100:100` and `200:100` returned
+  the first page again (measured 2026-12-16). A list of exactly 100 rows
+  is cut. Split the JQL (by priority, status or created date) until each
+  part returns fewer than 100, then add the parts. `jira-mine --count`
+  counts per priority for this reason.
 - **Custom fields.** Story points, epic link, etc. are `customfield_*`.
   They're not in the default columns; you have to add them via
   `--columns` or use `--raw` and parse JSON.
@@ -123,6 +126,14 @@ Auth pattern: `curl -u "$ATLASSIAN_EMAIL:$JIRA_API_TOKEN"` — the same
 email/token combo, basic auth. Both env vars are populated by
 `~/.claude/skills/jira/jira-env.sh` (token from Keychain, email from
 `local-config.yml`).
+
+**Restore an overwritten field.** jira-cli has no changelog command. Read
+the issue changelog with the Atlassian MCP `getJiraIssue` (`expand:
+changelog`): the `fromString` of the `description` item is the old text.
+Write it back with `editJiraIssue`. Auto mode can block a `curl` that reads
+the Keychain token, so use the MCP path first. Used 2026-12-16 to restore
+the DSK-308 description after a stdin-fed `jira issue edit` loop
+overwrote it.
 
 **Permission caveat:** the API token has narrower project access than the
 logged-in UI. Endpoints like `/rest/api/3/project/<KEY>`,

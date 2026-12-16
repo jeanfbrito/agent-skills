@@ -30,20 +30,46 @@ base="project is not EMPTY AND assignee = currentUser() AND resolution = Unresol
 cols="key,priority,status,type,summary,updated"
 prio="$(read_local_config priority_projects | tr -d ' ')"
 
+# jira-cli returns at most 100 rows and ignores the --paginate offset on Jira
+# Cloud, so a list of exactly 100 rows is cut. Count per priority to get past
+# it, and say so when a block is cut.
+CAP=100
+rows() {
+  { jira issue list -q "$1" --paginate "$CAP" --plain --no-headers --columns key </dev/null 2>/dev/null || true; } \
+    | sed '/^[[:space:]]*$/d' | wc -l | tr -d ' '
+}
+show() {
+  local out
+  out="$(jira issue list "$@" --paginate "$CAP" --plain </dev/null 2>/dev/null)" || return 1
+  printf '%s\n' "$out"
+  if (( $(printf '%s\n' "$out" | sed '1d;/^[[:space:]]*$/d' | wc -l) >= CAP )); then
+    echo "(cut at $CAP rows: jira-cli shows no more; narrow the JQL)"
+  fi
+}
+
 if [[ $count -eq 1 ]]; then
-  jira issue list -q "$base" --plain --no-headers --columns key 2>/dev/null | wc -l | tr -d ' '
+  levels=(Highest High Medium Low Lowest Unprioritized)
+  parts=("priority is EMPTY OR priority not in ($(printf "'%s'," "${levels[@]}" | sed 's/,$//'))")
+  for l in "${levels[@]}"; do parts+=("priority = '$l'"); done
+  total=0; cut=""
+  for p in "${parts[@]}"; do
+    n="$(rows "$base AND ($p)")"
+    total=$((total + n))
+    (( n >= CAP )) && cut="+"
+  done
+  echo "$total$cut"
+  [[ -n "$cut" ]] && echo "jira-mine: a priority group has $CAP or more tickets; the count is a lower bound." >&2
   exit 0
 fi
 
 if [[ -n "$prio" ]]; then
   echo "### PRIORITY PROJECTS ($prio) — always first"
-  jira issue list -q "$base AND project in ($prio)" --order-by priority --plain --columns "$cols" 2>/dev/null \
-    || echo "(none)"
+  show -q "$base AND project in ($prio)" --order-by priority --columns "$cols" || echo "(none)"
   echo
   echo "### EVERYTHING ELSE"
-  jira issue list -q "$base AND project not in ($prio)" --order-by priority --plain --columns "$cols"
+  show -q "$base AND project not in ($prio)" --order-by priority --columns "$cols" || echo "(none)"
 else
-  jira issue list -q "$base" --order-by priority --plain --columns "$cols"
+  show -q "$base" --order-by priority --columns "$cols" || echo "(none)"
 fi
 
 watch="$(read_local_config watch_jql)"

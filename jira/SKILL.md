@@ -100,6 +100,10 @@ scripting):
 jira issue list -q "assignee = currentUser() AND resolution = Unresolved" --plain --no-headers --columns key,summary,status,priority
 ```
 
+A list of exactly 100 rows is cut: jira-cli stops there, and `--paginate`
+offsets do not work on Jira Cloud. Split the JQL before you report a count
+(`~/Github/agent-skills/jira/references/troubleshooting.md`).
+
 **Project scope trap.** `jira issue list` silently ANDs `project = <primary
 project>` into every query unless the `-q` string itself mentions `project`.
 For "what's on my plate" / "my open tickets" / anything cross-project, add
