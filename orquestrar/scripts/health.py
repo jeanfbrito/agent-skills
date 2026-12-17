@@ -36,6 +36,14 @@ ERROR = re.compile(r'\b(LNK\d{4}|C\d{4}|MSB\d{4})\b')
 ACTIVE = {'planning', 'building', 'reviewing', 'fixing', 'planejando', 'construindo', 'revisando', 'corrigindo'}  # shortcut: Portuguese names of an older board, remove after migration
 DONE = {'ready', 'pronta'}
 IDLE_MIN, FROZEN_MIN, CARD_MIN, LOST_MIN, REPEAT_H = 10, 20, 30, 10, 24
+# QA folders and test logs. A rule in a brief did not stop these faults, because no single worker sees them:
+# a test that failed in 55 of 55 runs went to each new QA worker as a "new" failure, and a copy stayed held for hours
+# with no engine or build in it (measured 2026-12-17). The watch sees every run, so the check lives here.
+QA_QUIET_MIN, QA_FREE_MIN, TEST_FAIL_RUNS, TEST_SHOW = 15, 10, 3, 6
+TEST_RESULT = re.compile(rb'Test Completed\. Result=\{(\w+)\}[^\n]*?Path=\{([^}\r\n]+)\}')  # an Unreal automation log line
+TEST_LOGS = ('Saved/Logs/*.log',)  # shortcut: the Unreal layout of a QA folder; add a pattern for another engine
+TEST_LOGS_SKIP = {'headless_tests.log'}  # a copy of another log for people: it would count each run twice
+KNOWN_TESTS = 'Scripts/known_flaky.txt'  # '<test path> <rule> <reason>' lines; a path covers the tests under it
 DONE_TASK = ('done', 'completed', 'failed', 'cancelled', 'canceled')
 # Minutes, about twice the 90th percentile of each step in a 404-task run. QA workers are standing roles: no budget.
 ESCALATE = 3  # failed reviews or QA runs after which the next fix or plan goes to the --escalate agent
@@ -142,6 +150,145 @@ def read_trusted(path):
     return [m[1] for m in re.findall(r"\[folders\.(['\"])(.+?)\1\]", text)]
 
 
+def read_known(path):
+    """{test path: rule} of a known-tests file. Missing file: {}."""
+    try:
+        lines = pathlib.Path(path).read_text(encoding='utf-8', errors='replace').splitlines()
+    except OSError:
+        return {}
+    return {p[0]: p[1] for p in (l.split('#', 1)[0].split() for l in lines if not l.lstrip().startswith('#')) if len(p) >= 2}
+
+
+def known_rule(test, known):
+    """The rule of the longest known path that is the test or a parent of it ('A.B' covers 'A.B.c', not 'A.Bc')."""
+    hits = [p for p in known if test == p or test.startswith(p + '.')]
+    return known[max(hits, key=len)] if hits else None
+
+
+def scan_test_logs(folders, cache, now):
+    """Read the test results of each log in the QA folders from the last REPEAT_H hours. A log is read again only when
+    its size or time changed. cache: {file: {t, size, res: {test: 'F' or 'P'}}}, changed in place.
+    Returns {test: [failed runs, runs, newest file]}; one log is one run, a rerun alone is a second run."""
+    seen = set()
+    for folder in folders:
+        for pattern in TEST_LOGS:
+            for p in pathlib.Path(folder).glob(pattern):
+                if p.name in TEST_LOGS_SKIP:
+                    continue
+                try:
+                    st = p.stat()
+                except OSError:
+                    continue
+                if now - st.st_mtime > REPEAT_H * 3600:
+                    continue
+                key = str(p)
+                seen.add(key)
+                old = cache.get(key)
+                if old and old['t'] == st.st_mtime and old['size'] == st.st_size:
+                    continue
+                res = {}
+                try:
+                    for result, test in TEST_RESULT.findall(p.read_bytes()):
+                        t = test.decode('utf-8', 'replace')
+                        res[t] = 'F' if result != b'Success' or res.get(t) == 'F' else 'P'
+                except OSError:
+                    continue
+                cache[key] = dict(t=st.st_mtime, size=st.st_size, res=res)
+    for key in [k for k in cache if k not in seen]:
+        del cache[key]
+    stats = {}
+    for key, v in sorted(cache.items(), key=lambda kv: kv[1]['t']):
+        for t, r in v['res'].items():
+            s = stats.setdefault(t, [0, 0, ''])
+            s[0] += r == 'F'
+            s[1] += 1
+            s[2] = pathlib.Path(key).name
+    return stats
+
+
+def test_findings(stats, known, known_file=KNOWN_TESTS):
+    """A test that failed in TEST_FAIL_RUNS or more runs and is not in the known file is a fault, not noise: each new QA
+    worker reruns it and reports it as new. A known-fail or open-row test that now only passes should leave the file."""
+    out = []
+    bad = sorted(((s[0], s[1], t, s[2]) for t, s in stats.items() if s[0] >= TEST_FAIL_RUNS and not known_rule(t, known)), reverse=True)
+    for fails, runs, t, last in bad[:TEST_SHOW]:
+        out.append(finding('repeat-test-fail', t, f'failed in {fails} of {runs} runs in {REPEAT_H} h (newest: {last})',
+                           f'It is a fault, not noise. Add it to {known_file} with the card that owns its fix (rule known-fail), '
+                           'or fix it now. Until then no QA run reruns it and no QA verdict counts it as a new failure.'))
+    if len(bad) > TEST_SHOW:
+        out.append(finding('repeat-test-fail', f'{len(bad) - TEST_SHOW} more tests', ', '.join(t for _, _, t, _ in bad[TEST_SHOW:TEST_SHOW + 8]),
+                           f'The same action for each: add it to {known_file} with its card, or fix it.'))
+    healed = []  # a line is healed when every test under it passed in every run: one variant that passes is not enough
+    for entry, rule in known.items():
+        under = [s for t, s in stats.items() if t == entry or t.startswith(entry + '.')]
+        if rule in ('known-fail', 'open-row') and under and sum(s[1] for s in under) >= TEST_FAIL_RUNS and not sum(s[0] for s in under):
+            healed.append(entry)
+    if healed:
+        out.append(finding('known-test-passes', f'{len(healed)} lines', ', '.join(sorted(healed)[:8]),
+                           f'Every test under each line passed in every run of the last {REPEAT_H} h. Remove the line from {known_file}, so a new failure counts again.'))
+    return out
+
+
+def process_lines():
+    """The command line of each process, lowercase, with '/' for '\\'. An error gives []: no process names a folder."""
+    if os.name == 'nt':
+        cmd = ['powershell', '-NoProfile', '-Command', 'Get-CimInstance Win32_Process | ForEach-Object CommandLine']
+    else:
+        cmd = ['ps', '-eo', 'args=']
+    try:
+        out = subprocess.run(cmd, capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=60, stdin=subprocess.DEVNULL).stdout
+    except (OSError, subprocess.SubprocessError):
+        return []
+    return [l.strip().lower().replace('\\', '/') for l in out.splitlines() if l.strip()]
+
+
+def folder_busy(folder, lines):
+    """True when a process names the folder in its command line: an engine, a build, a test runner or a script there."""
+    f = re.escape(folder.lower().replace('\\', '/').rstrip('/'))
+    return any(re.search(f + r'(?![\w-])', l) for l in lines)
+
+
+def qa_findings(workers, folders, lines, cards, state, now):
+    """A QA folder held by a worker with nothing running in it, and a free QA folder while cards wait for QA.
+    state keys: quiet, free ({folder: first time seen}); proof_since (the time this check was installed)."""
+    out, quiet, free = [], state.setdefault('quiet', {}), state.setdefault('free', {})
+    since = state.setdefault('proof_since', now)
+    norm = lambda p: p.lower().replace('\\', '/').rstrip('/')
+    busy_cards = {n for w in workers for n in numbers(w['title'])}
+    waiting = sorted((n for n, c in cards.items() if n not in busy_cards and c['status'] not in DONE | {'blocked', 'done'}
+                      and re.search(r'\bQA\b', c.get('missing', ''))), key=int)
+    for folder in folders:
+        held = [w for w in workers if w['open'] and norm(w.get('folder', '')) == norm(folder)]
+        running = folder_busy(folder, lines)
+        if held and not running:
+            q = (now - quiet.setdefault(folder, now)) / 60
+            if q >= QA_QUIET_MIN:
+                who = ', '.join(w['title'] or w['task'] for w in held)
+                out.append(finding('qa-copy-held', folder, f'{who} holds it, and no engine, build or test ran there for {q:.0f} min',
+                                   'Tell the worker: copy the logs and outputs it needs out of the folder, report that the copy is free, '
+                                   'and do the analysis and the report outside it. Then start the next QA job in the folder.',
+                                   held[0].get('terminal')))
+        else:
+            quiet.pop(folder, None)
+        if not held and not running and waiting:
+            q = (now - free.setdefault(folder, now)) / 60
+            if q >= QA_FREE_MIN:
+                out.append(finding('qa-copy-free', folder, f'free for {q:.0f} min while cards wait for QA: ' + ', '.join(waiting[:8]),
+                                   'Start the next QA job in this folder now.'))
+        else:
+            free.pop(folder, None)
+    for w in workers:
+        if w['open'] and step_of(w['title']) == 'qa' and iso(w.get('created') or '') > since:
+            for n in numbers(w['title']):
+                if n in cards and not cards[n].get('proof'):
+                    out.append(finding('qa-no-proof', f'card {n}', f'{w["title"]} started, and the card has no "Lane proof:" line',
+                                       f'Before the next QA of card {n}: its builder runs the new or changed check once in the lane, '
+                                       'shows that it reaches the measured part and fails on the base for the reason the card names, and '
+                                       'writes "Lane proof: <log> <what it showed>" in the card. A QA run that ends INCOMPLETE, on a '
+                                       'timeout or on a setup that never reached the measured part goes back to the builder as a test fault.'))
+    return out
+
+
 def run_findings(workers, tasks, cards, limits, now, builders=('codex', 'grok'), escalate='claude'):
     """Findings that need more than one worker: free slots, shared errors, cards with no worker, lost results, review loops."""
     tasks = list(tasks)
@@ -189,7 +336,7 @@ def run_findings(workers, tasks, cards, limits, now, builders=('codex', 'grok'),
         for n in numbers(t.get('task_title')):
             c = cards.get(n)
             done = iso(t.get('completed_at'))
-            if c and done and n not in busy_cards and not c.get('hold') and done - c['updated'] > LOST_MIN * 60 and now - done > LOST_MIN * 60 and c['status'] not in DONE:
+            if c and done and n not in busy_cards and not c.get('hold') and not c.get('archived') and done - c['updated'] > LOST_MIN * 60 and now - done > LOST_MIN * 60 and c['status'] not in DONE:
                 lost.add(n)
                 out.append(finding('lost-result', f'card {n}', f'{t["task_title"]} finished {int((now - done) // 60)} min ago, after the last change of the card',
                                    f'Read the result of {t["id"]} (task-list --full) and start the next step of card {n}.'))
@@ -313,6 +460,8 @@ def read_cards(folder):
         rev = re.search(r'^(?:Review|Revisão):\s*(.*)$', s, re.M)
         sit = re.search(r'^(?:Progress|Situação):\s*(.*)$', s, re.M)
         lane = re.search(r'^Lane:\s*(.*)$', s, re.M)
+        missing = re.search(r'^Missing:\s*(.*)$', s, re.M)
+        proof = re.search(r'^Lane proof:\s*(\S.*)$', s, re.M)
         tm = re.search(r'^title:\s*(?:>-\s*\n((?:[ ]+.*\n)+)|(.*))', head + '\n', re.M)
         dm = re.search(r'^dependencies:(.*(?:\n[ ]+- .*)*)', head, re.M)
         deps = re.findall(r'(\d+)', dm[1]) if dm else []
@@ -323,9 +472,10 @@ def read_cards(folder):
                 updated = iso(v.get('updated_date') or v.get('created_date'))
             except ValueError:  # a hand-edited date must not stop every pass; the file time below counts
                 updated = 0
-            cards[re.search(r'\d+', v['id'])[0]] = dict(status=v.get('status', '').lower(), updated=updated,
+            cards[re.search(r'\d+', v['id'])[0]] = dict(status=v.get('status', '').lower(), updated=updated, archived='archive' in p.parts,
                                                         review=rev[1] if rev else '', situation=sit[1] if sit else '',
                                                         deps=deps, files=files, lane=lane[1].strip() if lane else '',
+                                                        missing=missing[1] if missing else '', proof=proof[1] if proof else '',
                                                         title=' '.join((tm[1] or tm[2] or '').split()).strip('\'"') if tm else '')
     return cards
 
@@ -384,15 +534,26 @@ def collect(a, orca=None):
             screen = []
         t = tasks.get(x['taskId'], {})
         return dict(agent=(p.get('provider') or {}).get('id', '?'), terminal=h, dispatch=x['dispatchId'], task=x['taskId'], title=t.get('task_title') or '', screen=screen,
+                    folder=((p.get('workspace') or {}).get('id') or '').split('::')[-1], created=t.get('created_at'),
                     open=p.get('outcome') == 'in_progress', requires_action=p.get('attention', {}).get('requiresAction'),
                     quiet_s=now - (terms.get(h, {}).get('lastOutputAt') or now * 1000) / 1000)
 
     with concurrent.futures.ThreadPoolExecutor(8) as ex:
         workers = list(ex.map(one, raw))
     limits = {k: int(v) for k, v in (x.split('=') for x in a.limits.split(',') if x)} if a.limits else {}
+    cards = read_cards(a.kanban) if a.kanban else {}
     found = [f for w in workers for f in worker_findings(w, now)]
-    found += run_findings(workers, tasks.values(), read_cards(a.kanban) if a.kanban else {}, limits, now,
-                           tuple(a.builders.split(',')), a.escalate)
+    found += run_findings(workers, tasks.values(), cards, limits, now, tuple(a.builders.split(',')), a.escalate)
+    state_file = pathlib.Path(a.state)
+    old = load(state_file)
+    qa = old.get('qa', {})
+    # The QA folders: the ones given, and each folder where a QA worker ever ran (kept in the state, so a free copy counts).
+    qa['folders'] = sorted({*qa.get('folders', []), *filter(None, (getattr(a, 'qa_folders', '') or '').split(',')),
+                            *(w['folder'] for w in workers if w.get('folder') and step_of(w['title']) == 'qa')})
+    if qa['folders']:
+        found += qa_findings(workers, qa['folders'], process_lines(), cards, qa, now)
+        found += test_findings(scan_test_logs(qa['folders'], qa.setdefault('logs', {}), now),
+                               read_known(getattr(a, 'known_tests', None) or KNOWN_TESTS), getattr(a, 'known_tests', None) or KNOWN_TESTS)
     if 'grok' in limits:
         folders = [t['worktreePath'] for t in terms.values() if t.get('worktreePath')] + ([a.lanes] if a.lanes else [])
         found += untrusted_findings(folders, read_trusted(pathlib.Path.home() / '.grok' / 'trusted_folders.toml'))
@@ -403,11 +564,10 @@ def collect(a, orca=None):
         if free < float(need):
             found.append(finding('disk', drive, f'{free:.0f} GB free, minimum {need} GB',
                                  'Stop new builds. Remove build folders of merged lanes and old logs until the space is above the minimum.'))
-    state_file = pathlib.Path(a.state)
-    old = load(state_file)
     state = remember(old, found, now)
     state['sweep'] = old.get('sweep', {})
     state['dispatched'] = old.get('dispatched', {})
+    state['qa'] = qa
     save(state_file, state)
     return found, workers
 
@@ -672,6 +832,10 @@ def test():
         kb = pathlib.Path(d, 'kb'); kb.mkdir()
         (kb / 'ut-28 - Stairs.md').write_text('---\nid: UT-28\nstatus: Reviewing\nupdated_date: 2026-12-14 9:05\n---\nLane: stairduck (D:/ut-wt/stairduck)\n')
         assert read_cards(kb)['28']['updated'] == 0
+        (kb / 'archive').mkdir()  # an archived card with an old finished task is not a lost result
+        (kb / 'archive' / 'ut-47 - Old.md').write_text('---\nid: UT-47\nstatus: To Do\nupdated_date: 1970-01-01 00:00:00\n---\n')
+        old47 = [dict(id='t47', task_title='#47 lane review (Grok)', completed_at=datetime.fromtimestamp(now - 3000, timezone.utc).isoformat())]
+        assert read_cards(kb)['47']['archived'] and not [f for f in run_findings([], old47, read_cards(kb), {}, now) if f['kind'] == 'lost-result']
 
         told = []
 
@@ -723,7 +887,66 @@ def test():
     later = [finding('idle', 'b', 'x', 'y'), finding('free-slot', 'grok', 'x', 'y')]
     s = remember(s, later, now + 120)
     assert later[0]['repeat'] == 2 and later[1]['repeat'] == 0 and later[0]['minutes'] == 0 and len(s['history']) == 1
+    test_qa()
     print('ok')
+
+
+def test_qa():
+    """The QA checks: known tests by parent path, repeated failures across runs, held and free QA folders."""
+    k = {'A.B': 'open-row', 'A.B.c': 'known-fail'}
+    assert known_rule('A.B.d', k) == 'open-row' and known_rule('A.B.c.x', k) == 'known-fail' and known_rule('A.Bc', k) is None
+    assert known_rule('A.B', k) == 'open-row'  # the 2026-12-17 fault: 'A.B' was matched only as the whole path
+    with tempfile.TemporaryDirectory() as d:
+        kf = pathlib.Path(d, 'known.txt')
+        kf.write_text('# comment\nA.B   open-row   "row": fails\nA.C rerun-alone x\nbad\n', encoding='utf-8')
+        assert read_known(kf) == {'A.B': 'open-row', 'A.C': 'rerun-alone'} and read_known(pathlib.Path(d, 'none')) == {}
+        logs = pathlib.Path(d, 'check', 'Saved', 'Logs')
+        logs.mkdir(parents=True)
+        line = '[2026.12.17-14.12.34:208][134]LogAutomationController: Error: Test Completed. Result={%s} Name={x} Path={%s}\n'
+        t0 = time.time()
+        for i in range(3):  # three runs: X fails in each, Y passes, A.B.s (known by its parent) fails
+            p = logs / f'headless_{i}.log'
+            p.write_text(line % ('Fail', 'U.X') + line % ('Success', 'U.Y') + line % ('Fail', 'A.B.s'), encoding='utf-8')
+        old = logs / 'old.log'
+        old.write_text(line % ('Fail', 'U.Old'))
+        os.utime(old, (t0 - 2 * 86400, t0 - 2 * 86400))
+        cache = {}
+        stats = scan_test_logs([str(pathlib.Path(d, 'check'))], cache, t0)
+        assert stats['U.X'][:2] == [3, 3] and stats['U.Y'][:2] == [0, 3] and 'U.Old' not in stats, stats
+        cache[str(logs / 'headless_0.log')]['res'] = {'U.Cached': 'P'}  # an unchanged log is not read again
+        assert 'U.Cached' in scan_test_logs([str(pathlib.Path(d, 'check'))], cache, t0)
+        tf = test_findings(stats, read_known(kf), 'known.txt')
+        assert [(f['kind'], f['who']) for f in tf] == [('repeat-test-fail', 'U.X')], tf  # A.B.s is known through A.B
+        healed = test_findings({'A.B.s': [0, 4, 'x']}, {'A.B': 'open-row'})
+        assert [(f['kind'], f['evidence']) for f in healed] == [('known-test-passes', 'A.B')], healed
+        assert test_findings({'A.B.s': [0, 4, 'x'], 'A.B.t': [1, 4, 'x']}, {'A.B': 'open-row'}) == []  # one variant still fails
+        (logs / 'headless_tests.log').write_text(line % ('Fail', 'U.X'))  # the copy for people is not a run
+        assert scan_test_logs([str(pathlib.Path(d, 'check'))], {}, t0)['U.X'][:2] == [3, 3]
+        assert test_findings({'A.C': [0, 4, 'x']}, {'A.C': 'rerun-alone'}) == []  # a flaky test passes most runs: it stays
+    lines = ['"c:/ue/unrealeditor-cmd.exe" "d:/unreal projects/ut-check2/ut.uproject" -execcmds=x',
+             'gitnexus analyze --name ut@ut-check']
+    assert not folder_busy('D:\\Unreal Projects\\UT-check', lines) and folder_busy('D:/Unreal Projects/UT-check2', lines)
+    assert folder_busy('D:/Unreal Projects/UT-check', ['dotnet ubt.dll "-project=d:/unreal projects/ut-check/ut.uproject"'])
+    now = 2_000_000.0
+    w = dict(agent='claude', title='#46 fourth pass QA (Opus)', task='t', open=True, terminal='term_q',
+             folder='D:/Unreal Projects/UT-check', created=datetime.fromtimestamp(now - 60, timezone.utc).isoformat())
+    cards = {'46': dict(status='reviewing', missing='', proof=''), '7': dict(status='to do', missing='QA job 2 in check after card 46', proof=''),
+             '9': dict(status='blocked', missing='QA when 10a lands', proof='')}
+    st = {'proof_since': now - 3600}
+    assert [f['kind'] for f in qa_findings([w], ['D:/Unreal Projects/UT-check'], [], cards, st, now)] == ['qa-no-proof']
+    got = qa_findings([w], ['D:/Unreal Projects/UT-check'], [], cards, st, now + QA_QUIET_MIN * 60)
+    assert sorted(f['kind'] for f in got) == ['qa-copy-held', 'qa-no-proof'] and got[0]['terminal'] == 'term_q', got
+    busy = ['"d:/unreal projects/ut-check/binaries/x.exe"']
+    assert [f['kind'] for f in qa_findings([w], ['D:/Unreal Projects/UT-check'], busy, cards, st, now + 2000)] == ['qa-no-proof']
+    assert 'D:/Unreal Projects/UT-check' not in st['quiet']  # work in the folder starts the quiet clock again
+    cards['46']['proof'] = 'lane log reaches the walk rows, fails on base: pose off clip'
+    st2 = {'proof_since': now}  # a worker that started before the rule: no proof finding
+    free = qa_findings([], ['D:/Unreal Projects/UT-check'], [], cards, st2, now)
+    assert free == [] and qa_findings([], ['D:/Unreal Projects/UT-check'], [], cards, st2, now + QA_FREE_MIN * 60)[0]['kind'] == 'qa-copy-free'
+    assert '7' in qa_findings([], ['D:/Unreal Projects/UT-check'], [], cards, st2, now + 700)[0]['evidence']  # blocked card 9 waits for nothing
+    st3, none_wait = {}, {'7': dict(status='ready', missing='QA', proof='')}  # nothing waits for QA: a free copy is fine
+    assert qa_findings([], ['D:/Unreal Projects/UT-check'], [], none_wait, st3, now) == []
+    assert qa_findings([], ['D:/Unreal Projects/UT-check'], [], none_wait, st3, now + QA_FREE_MIN * 60) == []
 
 
 if __name__ == '__main__':
@@ -748,6 +971,8 @@ if __name__ == '__main__':
         ap.add_argument('--dry-run', action='store_true', help='with --dispatch: print the reviews, start nothing')
         ap.add_argument('--base', default='main', help='with --dispatch: the branch a lane review compares against')
         ap.add_argument('--lanes', default='', help='with --dispatch: the folder that holds the lane worktrees')
+        ap.add_argument('--qa-folders', default='', help='QA checkouts, comma-separated; each folder of a QA worker is added by itself')
+        ap.add_argument('--known-tests', default=KNOWN_TESTS, help='file of known failing or flaky tests: <test path> <rule> <reason>')
         args = ap.parse_args()
         if args.watch and not args.coordinator:
             ap.error('--watch needs --coordinator')

@@ -85,6 +85,10 @@ Each task follows this line: plan, build, review, fix, ready. Work as a line, no
 - A QA worker fixes a small fault with a clear cause itself, in its lane, and runs the step again: the QA block of
   [specs.md](references/specs.md) has the text. Send a second reader for that fix. Only a fault that is not small
   goes back to the builder.
+- A card goes to QA only with a `Lane proof:` line, and a QA worker gives its copy back before it analyzes. Copy the
+  QA block of specs.md into each QA brief as written: a rule that you write again from memory loses parts.
+- Put each rule of the user into a tool or a check when one can hold it: the runner, the known-tests file, the
+  health watch. A brief alone is not enough. Measured on 2026-12-17: rules that were only in the briefs did not change the runs.
 
 After you start the workers that are ready, end your turn. Orca wakes you.
 

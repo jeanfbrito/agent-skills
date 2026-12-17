@@ -13,6 +13,17 @@ with the run, the board folder, the slot limits and the disk minimums. Put the f
 - **The board**: `archive`, a merged card that still sits on the board and looks like open work.
 - **`REPEAT`**: the same kind of fault started twice in 24 hours. See "Fix a repeated fault" in the skill.
 - **`OVER-BUDGET`**: a worker past its time budget. Send it the stop order.
+- **QA folders** (each folder where a QA worker ran, and `--qa-folders`):
+  - `repeat-test-fail`: a test failed in 3 or more runs in 24 hours, and the known-tests file does not hold it.
+    The file is `--known-tests`, default `Scripts/known_flaky.txt`. A line covers the tests under its path. This
+    test has a fault: it is not noise. Add it with the card that owns its fix, or fix it. A single QA worker cannot see this: each new one
+    reran the test and reported it as new.
+  - `known-test-passes`: every test under a `known-fail` or `open-row` line passed in each run for 24 hours.
+    Remove the line, so a new failure counts again.
+  - `qa-copy-held`: a worker holds a QA folder, and no engine, build or test ran there for 15 minutes. Tell it to
+    copy its outputs out, report the copy free and analyze outside it.
+  - `qa-copy-free`: a QA folder is free for 10 minutes while cards wait for QA (`QA` in `Missing`). Start the next job.
+  - `qa-no-proof`: a QA run started for a card with no `Lane proof:` line. See the QA block of specs.md.
 - **`NEXT-STEP`**: the next step of each card with no worker, and a free agent for it. It follows the pipeline plan,
   plan review, build, two reviews, QA, merge. A reviewer comes from another model than the author, or from a new
   session. A build waits while another open build holds one of its files. A card with a `Hold:` line gets no next

@@ -76,7 +76,18 @@ test-side or driver fault), fix it in the lane <lane path>: add a test that fail
 section with the commit, so that a second reader can review it. When the fix is not small, or the cause is unclear,
 stop and report FAIL with the cause: the card goes back to its builder. Do not change a limit or an expected value to
 make a check pass.
+Known tests: <known-tests file>. A test under a line of that file is not a new failure of this card. Report it as known,
+with the card of its line, and do not run it again.
+A test that fails twice the same way in this job is a fault: report it, do not run it a third time.
+A run can end INCOMPLETE, on a timeout, or before the scenario reached its measured part. That is a test fault, not
+a game result. Report FAIL (test fault) with what the setup missed. The card goes back to its builder.
+Copy the logs and outputs that you need to <review folder>, and report the copy free before you analyze them.
+Do the analysis and the report outside the copy.
 ```
+
+Before a card goes to QA, the card needs one line `Lane proof: <log> <what it showed>`. For that line, the builder runs
+the new or changed check once in the lane. The check must reach its measured part. It must fail on the base for the
+reason that the card names. A card with no such line goes back to its builder, not to a QA folder. The health watch reports `qa-no-proof`.
 
 ## Audit (read-only)
 
