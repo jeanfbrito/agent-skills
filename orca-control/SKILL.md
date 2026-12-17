@@ -39,6 +39,8 @@ Use the cheapest source that answers the question:
 | Recent worker reports | `orca orchestration inbox --environment <env> --terminal run:<id> --limit 10` (add `--full` for whole bodies) |
 | Merges and commits | `ssh <ssh args> 'cd "<project>" && git log -12 --format="%h %ad %s"'` |
 | Health watch findings | `orca terminal read --environment <env> --terminal <watch handle>` |
+| How long a worker held a folder | `orca orchestration worker-show --environment <env> --dispatch <id> --full --json`: `dispatch.dispatchedAt` and `completedAt`. `worker-list` has no times. |
+| What a worker was told | `orca orchestration brief --environment <env> --dispatch <id>` (with `--json`, the text is `result.preamble`) |
 
 - The board server runs only while Orca on this Mac is open (the board plugin serves it).
 - Card files on a Windows machine: `findstr /S /B "status:" tasks\*.md` in the kanban folder. Remove the `\r`.
@@ -120,3 +122,6 @@ Say what you did not read.
 - Do not stop, start or release workers yourself. Ask the coordinator to do it. Exception: a helper terminal that
   you created.
 - Do not edit files in the project on the remote machine. The coordinator and its workers own them.
+- When the user decides a fix, have it made at once. Make it where it acts: the skill copy, the health watch, the
+  project tool (through the coordinator). Then check it there. Do not pass the decision on as text only and let the run keep the
+  old behavior.
