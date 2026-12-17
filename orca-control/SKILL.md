@@ -77,6 +77,17 @@ orca terminal send --environment <env> --terminal $C --enter --wait-submit 15 --
   `--retry-request <id> --wait-submit 60`. The same request ID observes the prompt and does not send it again.
 - Then read the coordinator's terminal and check that its answer matches the order. If it reads the message
   differently, send a correction at once, starting with `Night guard. Correction to my last message, item N:`.
+- "OK" from the coordinator is not proof that a rule is live. Check the rule where it acts, and report it as
+  unverified until you see it there:
+  - A rule for workers: find it in the next brief (`orca orchestration brief --environment <env> --dispatch <id>`).
+  - A rule in the skill or the health watch: compare the copy on the remote machine with the repo HEAD. A pushed
+    commit is not an installed one.
+  - A rule in a tool or a list: find the commit on the project branch, and the tool output on a real case.
+
+  On 2026-12-17 three user rules failed this way. The skill copy was two commits behind. One rule never reached a
+  brief. Another rule asked one worker for what only the run's history shows (a test that failed in 55 of 55 runs).
+- Some rules need other runs, other workers or a timer. One worker cannot follow such a rule alone. Put it into a
+  tool or a health watch check, not into a brief.
 
 A message that arrives during a coordinator turn waits in its queue until the turn ends. To stop a helper shell, send
 `--interrupt --text $'\x03'` (Ctrl+C). Never send Ctrl+C to an agent prompt.
