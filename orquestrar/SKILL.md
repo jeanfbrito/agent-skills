@@ -104,7 +104,7 @@ Tiers:
 
 | Tier | What | Who |
 | --- | --- | --- |
-| Decide and log | Routing and queue order. Card splits. Taking a Blocked card's code out of a lane. Free slots. Reviewed files outside a lane's file plan. Caches that rebuild. A test limit that measured data and a strict review PASS support. | You |
+| Decide and log | Routing and queue order. Card splits. Taking a Blocked card's code out of a lane. Free slots. Reviewed files outside a lane's file plan. Caches that rebuild, by their own cleanup path. Never delete inside a cache server's store (Unreal Zen: `DDC\Zen*`): its old files are still in use, and one deleted file empties the whole store. A test limit that measured data and a strict review PASS support. | You |
 | Act, the user can undo | Merge of a card that passes. Up to 2 automatic extra passes after a failed last pass. Give one when you know the cause. The fault must also be small (at most 2 times its limit, or one frame), new, or in the test. Merge a visual result when its checks pass. Copy its pictures to the review folder of the profile. When the user rejects one, revert the merge and reopen the card. | You, then the log |
 | Opus decides | Scope inside the list, priorities, a third or later pass, a choice between two working behaviors | Opus, with the reference |
 | Only the user | Deleting data that does not rebuild or that the run did not make. Push or publish. Stopping the agent server, or a CLI update during the run. A change of the models or quota rules that the user set. A question that Opus answered with "cannot decide". | The user |
