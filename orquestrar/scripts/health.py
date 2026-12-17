@@ -44,6 +44,9 @@ TEST_RESULT = re.compile(rb'Test Completed\. Result=\{(\w+)\}[^\n]*?Path=\{([^}\
 TEST_LOGS = ('Saved/Logs/*.log',)  # shortcut: the Unreal layout of a QA folder; add a pattern for another engine
 TEST_LOGS_SKIP = {'headless_tests.log'}  # a copy of another log for people: it would count each run twice
 KNOWN_TESTS = 'Scripts/known_flaky.txt'  # '<test path> <rule> <reason>' lines; a path covers the tests under it
+# Lines of the QA block of references/specs.md. A QA brief without them was written again from memory and lost rules
+# (2026-12-17: the first QA brief after the rule change had none of them).
+QA_BLOCK_MARKS = ('Known tests:', 'report the copy free')
 DONE_TASK = ('done', 'completed', 'failed', 'cancelled', 'canceled')
 # Minutes, about twice the 90th percentile of each step in a 404-task run. QA workers are standing roles: no budget.
 ESCALATE = 3  # failed reviews or QA runs after which the next fix or plan goes to the --escalate agent
@@ -286,6 +289,29 @@ def qa_findings(workers, folders, lines, cards, state, now):
                                        'shows that it reaches the measured part and fails on the base for the reason the card names, and '
                                        'writes "Lane proof: <log> <what it showed>" in the card. A QA run that ends INCOMPLETE, on a '
                                        'timeout or on a setup that never reached the measured part goes back to the builder as a test fault.'))
+    return out
+
+
+def brief_findings(workers, qa, fetch):
+    """A QA worker whose brief lacks the lines of the QA block. Each brief is read once (qa['briefs'] keeps the result).
+    fetch(dispatch) returns the brief text. Only workers that started after the check was installed (qa['proof_since'])."""
+    out, seen = [], qa.setdefault('briefs', {})
+    live = {w['dispatch'] for w in workers}
+    for k in [k for k in seen if k not in live]:
+        del seen[k]
+    for w in workers:
+        if not (w['open'] and step_of(w['title']) == 'qa' and iso(w.get('created') or '') > qa.get('proof_since', float('inf'))):
+            continue
+        if w['dispatch'] not in seen:
+            try:
+                text = fetch(w['dispatch'])
+            except Exception:
+                continue  # read it again next pass
+            seen[w['dispatch']] = [m for m in QA_BLOCK_MARKS if m not in text]
+        if seen[w['dispatch']]:
+            out.append(finding('qa-brief-rules', w['title'] or w['dispatch'], 'its brief lacks: ' + '; '.join(seen[w['dispatch']]),
+                               'Send the worker the QA block of references/specs.md now, and copy that block word for word into '
+                               'every next QA brief. A rule written again from memory loses parts.', w.get('terminal')))
     return out
 
 
@@ -552,6 +578,7 @@ def collect(a, orca=None):
                             *(w['folder'] for w in workers if w.get('folder') and step_of(w['title']) == 'qa')})
     if qa['folders']:
         found += qa_findings(workers, qa['folders'], process_lines(), cards, qa, now)
+        found += brief_findings(workers, qa, lambda d: orca('orchestration', 'brief', '--dispatch', d)['preamble'])
         found += test_findings(scan_test_logs(qa['folders'], qa.setdefault('logs', {}), now),
                                read_known(getattr(a, 'known_tests', None) or KNOWN_TESTS), getattr(a, 'known_tests', None) or KNOWN_TESTS)
     if 'grok' in limits:
@@ -944,6 +971,17 @@ def test_qa():
     free = qa_findings([], ['D:/Unreal Projects/UT-check'], [], cards, st2, now)
     assert free == [] and qa_findings([], ['D:/Unreal Projects/UT-check'], [], cards, st2, now + QA_FREE_MIN * 60)[0]['kind'] == 'qa-copy-free'
     assert '7' in qa_findings([], ['D:/Unreal Projects/UT-check'], [], cards, st2, now + 700)[0]['evidence']  # blocked card 9 waits for nothing
+    calls = []
+    def fetch(d):
+        calls.append(d)
+        return {'ctx_new': 'QA. Known tests: x. Copy the logs, and report the copy free before', 'ctx_bad': 'QA rule: fix the verdict'}[d]
+    new = dict(w, dispatch='ctx_new', title='#30 QA (Opus)'); bad = dict(w, dispatch='ctx_bad', title='#7 #16 QA fix (Opus)')
+    older = dict(w, dispatch='ctx_old', created=datetime.fromtimestamp(now - 7200, timezone.utc).isoformat())
+    qb = {'proof_since': now - 3600}
+    got = brief_findings([new, bad, older], qb, fetch)
+    assert [(f['kind'], f['who']) for f in got] == [('qa-brief-rules', '#7 #16 QA fix (Opus)')] and 'report the copy free' in got[0]['evidence'], got
+    assert brief_findings([new, bad, older], qb, fetch) and calls == ['ctx_new', 'ctx_bad']  # each brief is read once
+    assert brief_findings([new], qb, fetch) == [] and list(qb['briefs']) == ['ctx_new']  # a gone worker leaves the cache
     st3, none_wait = {}, {'7': dict(status='ready', missing='QA', proof='')}  # nothing waits for QA: a free copy is fine
     assert qa_findings([], ['D:/Unreal Projects/UT-check'], [], none_wait, st3, now) == []
     assert qa_findings([], ['D:/Unreal Projects/UT-check'], [], none_wait, st3, now + QA_FREE_MIN * 60) == []
