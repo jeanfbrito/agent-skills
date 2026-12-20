@@ -52,6 +52,7 @@ procedure.
 | [grok-build](grok-build/SKILL.md) | Hands coding tasks to the Grok CLI in headless mode, with verification and worktree isolation. | Needs `grok login`. |
 | [orca-control](orca-control/SKILL.md) | Supervises a running Orca orchestration from outside: reads the coordinator, workers and board, reports what needs the user, and passes the user's decisions to the coordinator. | Needs Orca and `~/.config/orquestra/board.json`. Pairs with orquestrar. |
 | [orquestrar](orquestrar/SKILL.md) | Coordinates Codex, Grok and Claude workers through Orca, from a reviewed plan to a reviewed result per task. | Needs Orca. One profile per project. `placar.csv` is local. |
+| [session-address](session-address/SKILL.md) | Shows the name, ref and IDs another session needs to message this one, with a ready `SendMessage` call. | Read only. |
 | [session-mining](session-mining/SKILL.md) | Reads coding-agent history to find repeated work and review tool use. | Local, read-only. Python standard library. Uses `shared/tone.md` for public drafts. |
 | [asd-ste100](asd-ste100/SKILL.md) | Rewrites English in Simplified Technical English. `scripts/ste-lint.py` checks the text. | Installs alone: `npx skills add jeanfbrito/agent-skills -s asd-ste100 -g`. |
 
