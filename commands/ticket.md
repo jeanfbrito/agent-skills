@@ -22,7 +22,7 @@ Once the ticket is pasted:
 1. Summarize the ticket in your own words (2-3 sentences max)
 2. Identify the type: bug fix, feature, refactor, etc.
 3. List acceptance criteria / definition of done
-4. Identify any ambiguities or missing information - ask the user to clarify before proceeding
+4. Identify any ambiguities or missing information. Ask the user only when the answer changes the outcome; otherwise state your assumption in the plan
 
 **Evidence first.** If the ticket links a recording, screenshots, or logs, get them before you research code. If a link needs a login you do not have (a Loom page, a private drive), ask the user for the file at once — do not reason from the ticket text alone. For a video: `ffmpeg -i <file> -vf "fps=1/3,scale=1280:-1" f_%02d.jpg`, tile the frames into one sheet with `ffmpeg -i f_%02d.jpg -vf "scale=640:-1,tile=5x5" -frames:v 1 sheet.jpg`, read the sheet, and transcribe the audio with `whisper`. A ticket written from a transcript drops the visual detail that decides the cause (which page, which part of the window).
 
