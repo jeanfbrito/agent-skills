@@ -107,6 +107,9 @@ Capture it NOW before the context scrolls away.
      any repo → `~/Github/agent-skills` via `update-skill`.
      **Test**: Is it an ordered procedure that will run again, and does no existing skill own it? If yes → new skill.
 
+   When the project's own rules set a lesson format or place, use that instead of
+   the structures in steps 3 and 4.
+
 3. **For struggles/bugs — use this structure in project `lessons.md`:**
    ```
    ## <short title> (Cost: N corrections, N failed attempts)

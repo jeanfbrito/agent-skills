@@ -83,7 +83,7 @@ After implementation is complete, run ALL validations:
 
 1. **Lint**: Run the project's lint command - fix any issues
 2. **Type check**: Run type checking if applicable - fix any type errors
-3. **Tests**: Run the project's test suite - fix any failing tests
+3. **Tests**: Run the tests that the change reaches - fix any failing tests. Run the full suite only for a broad change, and once before a push
 4. **Build**: Verify the project builds cleanly
 5. **For UI changes**: Use available tools to visually verify the UI renders correctly
 
