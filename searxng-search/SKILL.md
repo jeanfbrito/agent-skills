@@ -49,7 +49,10 @@ Options:
 | `--json` | Print the raw JSON response. Pipe it to a script, not to the conversation. |
 
 Use the default `general` category for documentation and error messages.
-The `it` category returns mostly package registries, for example Docker Hub.
+It queries Google CSE, Brave, Bing, Yandex, DuckDuckGo and Stack Overflow.
+The `it` category adds GitHub, GitLab, Hacker News, MDN, Microsoft Learn,
+package registries (npm, crates.io, PyPI, Docker Hub) and the NVD CVE database.
+Use `science` for papers (arXiv, Semantic Scholar, OpenAlex, PubMed).
 Engines that cannot filter by date do not run with `-t`, so `-t` can give no results.
 
 SearXNG bangs work in the query. Examples: `!wp proxmox` (Wikipedia),
