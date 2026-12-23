@@ -133,8 +133,8 @@ For lessons that apply ACROSS projects (porting mistakes, verification
 failures, debugging anti-patterns, architectural insights):
 
 - When the user asks to remember it, capture it with the ai-memory
-  durable-page flow. Otherwise, use the `/learn` skill to write project +
-  global `lessons.md`.
+  durable-page flow. Otherwise, use the `/learn` skill, which puts each lesson
+  in the place where it fires.
 
 Only truly general lessons go here — project-specific knowledge stays in
 AGENTS.md and auto-memory.
@@ -157,7 +157,11 @@ the exact draft first:
   reuse the space from a previous run. Link it from the done.md entry.
   If an `updateConfluencePage` call **times out, re-read the page before
   retrying**. The write usually applies despite the timeout, and a blind
-  retry creates a needless version.
+  retry creates a needless version. For a long page or one with images, use
+  REST, because the MCP body passes through the context: `POST
+  /wiki/rest/api/content` with storage XHTML, upload each image to
+  `/content/<id>/child/attachment` with `X-Atlassian-Token: no-check`, then
+  `PUT` the body with the version number + 1.
 - **Team-channel summary**: draft a 5–10 line post for the team channel —
   what happened, impact, one key lesson, link to the full doc. Run it through
   the tone rules. Before offering to send it yourself, check the target
