@@ -1,13 +1,13 @@
 ---
 name: inspection
-description: Inspects a repository area by area. Each round, a new auditor runs the ponytail audit on the next area that is not covered yet, and changes no code. At the end it merges the findings into one ranked triage list. The user chooses fix, ticket or drop for each finding. Dropped findings stay dropped in later inspections. Use when the user asks to audit a whole repository or folder in rounds, or to inspect a codebase. Triggered by '/inspection'.
+description: Inspects a repository area by area. Each round, a new auditor runs the ponytail audit on the next area that is not covered yet, and changes no code. At the end it merges the findings into one ranked triage list. It fixes every finding, unless the user asks to choose fix, ticket or drop for each one. Dropped findings stay dropped in later inspections. Use when the user asks to audit a whole repository or folder in rounds, or to inspect a codebase. Triggered by '/inspection'.
 argument-hint: "[optional: folder] [optional: --rounds N]"
 ---
 
 # Inspection
 
 An audit always finds more, so the goal is not a clean result. The goal is to cover each area once and give the
-user one list to decide on. You are the orchestrator. The rounds only read: nothing changes the code until the user decides.
+user one list to decide on. You are the orchestrator. The rounds only read: nothing changes the code before the list is complete.
 `~/Github/agent-skills/inspection/inspection.py` holds the areas, the findings, the decisions and the drops.
 
 ## Start
@@ -55,7 +55,8 @@ Your final message: the number of findings in each group, nothing more.
 1. Run `inspection.py list`. It merges the findings (one per file and claim), leaves out the drops, ranks them by
    group and size, and writes the table to `<git dir>/inspection-list.md`.
 2. When two rows are the same fault in different words, say so and keep the clearer one.
-3. Show the table to the user. Say which areas the rounds did not cover. Ask the user to choose for each row:
+3. Show the table to the user. Say which areas the rounds did not cover. The user's standing choice is `fix` for
+   every row: record all rows as `fix` and go on, unless the user asked to choose this time. Otherwise ask for each row:
    `fix`, `ticket` or `drop` (with a reason). The user can answer for many rows at once ("fix 1-4, ticket 5, drop 6").
 4. Record each choice: `inspection.py decide <id> fix|ticket|drop [--reason "<text>"]`. Run the `decide` commands one
    after another (join them with `&&`), never at the same time: each command rewrites the whole state file.
@@ -74,7 +75,7 @@ Then report: the rows fixed (with commits), the tickets (with keys), the rows dr
 
 ## Rules
 
-- The rounds change no code and make no commit. Only the `fix` step changes code, and only for the rows that the user
-  chose.
+- The rounds change no code and make no commit. Only the `fix` step changes code, and only for the rows with
+  the decision `fix`.
 - Do not push. Do not file a ticket that the user did not choose.
 - Report each auditor failure. Do not fill a missing area with your own guesses.
