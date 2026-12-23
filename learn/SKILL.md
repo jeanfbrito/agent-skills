@@ -93,7 +93,8 @@ Capture it NOW before the context scrolls away.
    - **Project-specific** → project memory `lessons.md`
      Things that only make sense in THIS codebase. Examples: "settings precedence: appAsar overrides userData in data.ts", "@ewsjs/xhr creates agents at xhrApi.ts:144", "use centralized outlookLog logger"
      **Test**: Would this help someone working on a DIFFERENT project with the same tech stack? If no → project.
-   - **Technology-specific** → `~/.claude/lessons.md` under a section named for the technology (e.g., `## Electron`, `## Node.js`, `## React`, `## Rails`)
+   - **One file type** (CSS, Godot, PowerShell, a CI workflow) → `~/.claude/rules/<topic>.md` with a `paths:` list, so it loads with those files
+   - **Technology-specific, no file type** → `~/.claude/lessons.md` under a section named for the technology (e.g., `## Electron`, `## Node.js`, `## React`, `## Rails`)
      Platform/framework behavior reusable across projects. Examples: "Electron has split TLS: Chromium trusts OS certs, Node.js doesn't", "`setDefaultCACertificates` beats monkey-patching `createSecureContext`"
      **Test**: Would this help someone working on a DIFFERENT project using the same technology? If yes → technology section in global.
    - **General engineering** → `~/.claude/lessons.md` under technology-agnostic sections

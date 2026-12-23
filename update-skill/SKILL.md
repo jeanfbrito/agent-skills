@@ -88,7 +88,6 @@ trigger phrases, first person framing risk.
    `.bak.*` pattern) to the repo `.gitignore`.
 6. Remind the user: skills load on the next session start (restart Claude
    Code or start a new session) — this session won't see it yet.
-7. Do not commit unless the user explicitly asks.
 
 ## Updating an EXISTING skill
 
@@ -136,4 +135,3 @@ Before presenting a new or updated skill as done, verify:
       `references/`)
 - [ ] README `## Skills` row added (new skill) or kept in sync, and short
       (no trigger list)
-- [ ] Nothing committed unless the user explicitly asked

@@ -85,6 +85,17 @@ Other projects keep their own defaults — these rules are scoped to the
 primary project. Confirm with the user before applying assignee/component
 to a non-primary project.
 
+## Traps
+
+- Find tickets with JQL on project, status, component and fixVersion. A
+  keyword text search misses tickets.
+- A `project` edit through the REST API returns 204 and does nothing. Move a
+  ticket with Actions > Move in the Jira UI. The bulk move API needs the global
+  Bulk Change permission.
+- A support ticket can keep its description in a custom field. Read every
+  field before you call a ticket empty.
+- Put no link to an internal chat conversation in a ticket.
+
 ## Listing a project's components
 
 ```bash

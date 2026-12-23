@@ -36,4 +36,4 @@ backlog doctor
 
 - `--ref` holds the IDs of the source items. `--dep` replaces all dependencies of the card.
 - `--notes` replaces the notes. Write them to a file first.
-- Do not run `backlog cleanup` or archive a card. The user wants to see the finished work.
+- Do not run `backlog cleanup`. Archive a card only after its merge and the post-merge checks (see `SKILL.md`).

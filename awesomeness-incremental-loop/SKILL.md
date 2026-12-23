@@ -328,8 +328,7 @@ list it for the human's test.
 
 ## Do not
 
-- Do not stop, ask "continue?", or write "ready for review". Each cycle ships
-  a proven step, a reverted attempt, a step back, a `blocked` row, or the
+- Do not end a cycle without one of these results: a proven step, a reverted attempt, a step back, a `blocked` row, or the
   `WAITING` asks.
 - Do not put state in a stored prompt. Do not create, change or delete a
   schedule from a cycle. The journal holds the state.
