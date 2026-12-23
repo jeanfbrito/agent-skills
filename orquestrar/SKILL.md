@@ -13,9 +13,10 @@ If your prompt has a Task ID and a Dispatch ID, you are a worker. Ignore this sk
 ## Start
 
 1. Run `orca skills get orchestration`. The Orca guide wins for command syntax, flags and recovery. This skill wins for
-   the method: questions to the user, models, workspaces, reviews and checks. The models below are the user's choice.
-2. Read the rules of the repository: `CLAUDE.md`, `AGENTS.md`, `.claude/limits.md` and the project skills. They win over
-   this skill.
+   the method: questions to the user, workspaces, reviews and checks. The profile (step 3) names the models, and they
+   are the user's choice.
+2. Read the rules of the repository: `CLAUDE.md`, `AGENTS.md`, `.claude/rules/limits.md` (`.claude/limits.md` in an older
+   project) and the project skills. They win over this skill.
 3. Read the project profile, `.localdev/workflow/orquestra.md`. It gives the workspaces, the checks, the limits of the
    machine, the reference that settles a doubt and what only the user can do. If it does not exist, write it from
    [profile.md](references/profile.md) and show it with the plan.
@@ -196,7 +197,8 @@ of each running worker with its task. If an app has a queue, add a table with th
 ## Who does what
 
 Choose by the kind of work. The profile names the agent, the model and the effort of each row, because the roster
-changes with the machine and the quota of the day. Never write a model id in this skill.
+changes with the machine and the quota of the day. Do not write a model id with a version in this skill. The family name
+Claude Opus stays, because the user chose it to decide doubts.
 
 | Kind of work | Needs |
 | --- | --- |

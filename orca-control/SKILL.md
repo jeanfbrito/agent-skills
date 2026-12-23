@@ -53,7 +53,7 @@ The coordinator acts on each message. A wrong message costs worker hours. Before
 1. Read the decisions that the user already gave in this run:
    - the earlier messages to the coordinator (in this session, in the last session's transcript, or in the
      coordinator's terminal history with `terminal read`)
-   - `.claude/limits.md` and the run notes on the machine (for example `orquestra.md` or `limits.md` in the
+   - the limits file (`.claude/rules/limits.md`, or `.claude/limits.md` in an older project) and the run notes on the machine (for example `orquestra.md` or `limits.md` in the
      project).
 2. Do not restate a skill default (a worker limit, a quota stop) that the user overrode. Restate only what the user
    said in this turn, plus the facts the coordinator needs to act.
@@ -71,7 +71,7 @@ orca terminal send --environment <env> --terminal $C --enter --wait-submit 15 --
 - Start each message with `Night guard.` so that the coordinator knows that it comes from the guard and carries
   the user's words.
 - Write the message as numbered orders in simple English (asd-ste100 strict mode). Give the decision, the cards it
-  covers and what stays the same. Say what to record (for example "add this rule to `.claude/limits.md`").
+  covers and what stays the same. Say what to record (for example "add this rule to the limits file").
 - For a long message, write it to a file in the scratchpad and send `--text "$(cat <file>)"`.
 - Do not use `orca orchestration send` from this Mac. It needs a sender terminal on the remote machine
   (`no_active_sender_terminal`), and `--from` with the coordinator's handle would act on its own mailbox.
