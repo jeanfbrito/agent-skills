@@ -46,8 +46,7 @@ This skill reads and deletes **remote** branches only.
    ```
 
    `--keep` takes a shell glob and can repeat. The base branch is always kept.
-   A remote delete is outward-facing: no delete without the confirmation of
-   the list, and never a branch in the OPEN group.
+   Never delete a branch in the OPEN group.
 
 5. Report: how many deleted, which open branches stay with their last date,
    and which of them the user said to continue.
@@ -62,5 +61,3 @@ This skill reads and deletes **remote** branches only.
 - Report dates and counts from the audit output. Do not guess what a branch
   contains from its name. Read `git log origin/main..origin/<branch>` when the
   user asks what it carries.
-- The script prints the list and deletes only with `--delete-merged`. Show
-  the list first, every time.
