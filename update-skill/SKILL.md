@@ -37,8 +37,8 @@ ledger, merged PRs and git history. Use when the user asks for a weekly
 status update or what they shipped this week. Triggered by
 '/weekly-digest'."`
 
-Bad: `"Helps write proposals for the team."` — no what/when specificity, no
-trigger phrases, first person framing risk.
+Bad: `"Helps write proposals for the team."` — no what/when specificity,
+first person framing risk.
 
 ## Repo-specific conventions (read before writing anything)
 
@@ -121,7 +121,7 @@ Before presenting a new or updated skill as done, verify:
 
 - [ ] `name:` matches the directory name exactly
 - [ ] `description:` is action-verb-first, third person, states what +
-      when, and lists trigger phrases
+      when, and adds a quoted phrase only where the frontmatter rules allow it
 - [ ] Every cross-repo reference uses an absolute `~/Github/agent-skills/...`
       path, never relative
 - [ ] Outward-facing skills load `shared/tone.md` and call out its rules

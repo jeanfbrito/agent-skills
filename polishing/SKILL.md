@@ -33,8 +33,6 @@ It does not permit a push.
 
 ## One round
 
-Copy these steps into the todo list for each round, word for word.
-
 1. **Review.** Start a new `reviewer` subagent with the prompt in "Reviewer prompt". Give it the base, the
    report path `<git dir>/polishing-round-<n>.json` (`git rev-parse --absolute-git-dir`) and the earlier rounds from
    `loop.py status`. Do not give it your opinion of the code or of the earlier fixes.
@@ -86,7 +84,6 @@ Report in this order:
 
 - Do not push. Do not amend, rebase or force. Do not change commits that you did not make in this loop.
 - Do not commit on the base branch. Do not commit files that hold secrets.
-- Put no AI attribution line in a commit.
 - Do not widen the scope. A fault outside the branch diff goes to the report, not into a fix.
 - The stop rules are in `loop.py`. Do not continue after `STOP` or `LAST`. Do not stop before `loop.py` does for any
   reason except a check failure or a user request.
