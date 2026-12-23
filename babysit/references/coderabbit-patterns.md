@@ -30,3 +30,11 @@ clearly reduces risk. Those always get a full check, or go to Escalate.
 ## Patterns
 
 <!-- Append new entries below this line. -->
+
+### Example hostname in a spec
+
+- Pattern: a finding asks to replace a hostname such as `example.com` or `a.example` in a test file
+- Skip when: the name is reserved by RFC 2606 (`example.com`, `.example`, `.test`, `.invalid`), and the test makes no network request
+- Don't skip when: the name is a real domain, a customer host or an internal workspace
+- Confidence: candidate
+- Source: Rocket.Chat.Electron PRs #3800 and #3801
