@@ -18,7 +18,7 @@ For Orca command syntax, `orca <command> --help` is the authority. This skill gi
 2. Find the coordinator terminal:
    `orca terminal list --environment <env>`. The coordinator has the title `Coordinator` or `Coordenador`, and
    its working folder is the project root. Keep its handle in a variable, for example `C=term_...`.
-3. Find the Run ID: `orca orchestration run-list --environment <env> --from $C --full --json`. The objective text
+3. Find the Run ID: `orca orchestration run-list --environment <env> --full --json`. The objective text
    of a run does not always name the project. The run is the one that the coordinator's messages go to
    (`orca orchestration inbox --environment <env> --terminal run:<id> --limit 3`).
 4. If there is a health watch terminal (title `health watch`), keep its handle too.

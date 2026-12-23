@@ -43,7 +43,7 @@ Send the findings of a review to the worker that built the lane:
 orca orchestration send --to dispatch:<id> --subject "#5 fixes 1" --body-file <file>
 ```
 
-After three fix rounds, stop that worker. Start a new one from another provider in the same lane. Its spec has the open
+After three fix rounds, stop that worker. Start a new one in the same lane, on the agent that `health.py` names (see "Escalation" in `health.md`). Its spec has the open
 findings, the state of the branch, the failed attempts and the settled decisions. Give the evidence, not your theory. If
 that worker also fails two rounds, set `Blocked`, keep the lane and continue with the other tasks.
 

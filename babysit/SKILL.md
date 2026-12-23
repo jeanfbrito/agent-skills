@@ -37,6 +37,7 @@ not a question:
 > Each round I read every new bot comment and failing check, decide which are
 > worth acting on, plan all fixes together, commit, push, and go back to
 > watching. I resolve threads after checking a published correction or a decline decision with its reason and supporting evidence.
+> I rerun a flaky check once and cancel a hung one.
 > I keep going until every check is green.
 > I will not: resolve unverified findings, dismiss reviews, force-push, rebase, touch the base branch, or merge.
 > Comments require your approval of the exact text.
@@ -164,8 +165,8 @@ Planning the batch as a whole is what stops item 3 undoing item 1's fix.
   digest's cursors. Go back to §4.
 - A finding that survived two of your fixes: stop trying variants and
   diagnose the root constraint before a third attempt (AGENTIC.md).
-- Every `cycle_cap` rounds, post a progress note (rounds, commits, what is
-  still red) and keep going. The cap is a check-in, not an exit.
+- Every `cycle_cap` rounds, tell the user in the session, not on the PR, the
+  rounds, the commits and what is still red. Then keep going. The cap is a check-in, not an exit.
 
 ## 7. Finish: green only
 

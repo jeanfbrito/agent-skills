@@ -5,7 +5,7 @@ description: Delegate coding tasks to xAI's Grok CLI (Grok Build, binary `grok`)
 
 # Grok Build — headless coding delegation
 
-Drive the local `grok` CLI (Grok Build, xAI's coding agent) non-interactively to implement, review, or diagnose code. Verified against `grok 0.2.118` (2026-08-06, including a live headless run + session resume); the CLI updates often — re-check `grok --help` if any flag errors.
+Drive the local `grok` CLI (Grok Build, xAI's coding agent) non-interactively to implement, review, or diagnose code. The CLI updates often: check `grok --help` if a flag errors.
 
 ## Preflight (every session, once)
 
@@ -15,14 +15,17 @@ grok models     # auth check — prints "You are logged in with grok.com." + mod
 ```
 
 - Not authenticated → tell the user to run `! grok login` themselves (interactive browser flow) or `! grok login --device-auth` (device-code flow for headless/remote), or export `XAI_API_KEY`. Do not attempt `grok login` from a non-interactive shell.
-- Default model: `grok-4.5` (currently the only model on this account). Override with `-m <model>`.
+- `grok models` shows the default model and the others. Override with `-m <model>`.
 - `grok doctor` diagnoses terminal/env problems; `grok inspect` shows the config Grok discovers for a directory (rules files, MCP, plugins).
 
 ## Core invocation — one-shot headless
 
 ```bash
-grok -p "<task prompt>" --cwd <project-dir> --output-format json --always-approve
+grok -p "<task prompt>" --cwd <project-dir> --output-format json --always-approve \
+  --deny "Bash(git push*)" --deny "Bash(gh pr*)" --deny "Bash(gh release*)"
 ```
+
+Keep these `--deny` rules on each run with `--always-approve`: the permission rules of Claude Code do not see the commands that Grok runs. They match the command text only, so `git -C <path> push` or a script passes.
 
 - `-p/--single` = single-turn headless: runs the agent with full tool access, prints result to stdout, exits. This is the only mode to use from Claude Code — never launch bare `grok` (interactive TUI, will hang the shell).
 - `--output-format json` → parse with `jq -r '.text'`. Result object fields (verified): `text`, `thought`, `num_turns`, `sessionId` (reusable with `-r`), `stopReason`, `requestId`, `total_cost_usd`, `usage`, `modelUsage`.
@@ -37,9 +40,10 @@ Grok tasks take minutes, so do not run them in foreground Bash (the smoke-test-s
 - Preferred: `Bash` with `run_in_background: true`, stdout redirected to a scratchpad file:
   ```bash
   grok --prompt-file /path/to/prompt.md --cwd "$PWD" --output-format json --always-approve \
+    --deny "Bash(git push*)" --deny "Bash(gh pr*)" --deny "Bash(gh release*)" \
     > /path/to/scratchpad/grok-result.json 2> /path/to/scratchpad/grok-stderr.log
   ```
-- Or dispatch a `watcher` agent to run it and return a digest (per AGENTIC.md rule 4b).
+- Or dispatch a `watcher` agent to run it and return a digest.
 - **A subagent driving the CLI must run it in the FOREGROUND** (`run_in_background: false`, generous Bash `timeout`). Backgrounding only works for the main session, which can receive the completion notification. A subagent that backgrounds the run ends its turn immediately and reports something like "the job is running, I'll verify when it completes" — but the notification is delivered to the *parent*, so the subagent is never resumed and its verification never happens. Observed three times in one session. If the foreground call times out, resume in the foreground with `-r <sessionId>` rather than switching to background.
 - Liveness check on a long run: use `--output-format streaming-json` (NDJSON of session updates; `streaming-messages-json` for Anthropic wire format, `--include-partial-messages` for deltas) and `tail` the log — a growing file means it's working.
 - On completion, read only the parsed `.text` (and the git diff) — not the raw log.
@@ -49,7 +53,8 @@ Grok tasks take minutes, so do not run them in foreground Bash (the smoke-test-s
 ### Implement a scoped change
 ```bash
 grok -p "Fix <bug>: <symptoms>. Constraints: <contracts>. Run <scoped tests> to verify." \
-  --cwd <repo> --always-approve --output-format json --max-turns 40
+  --cwd <repo> --always-approve --output-format json --max-turns 40 \
+  --deny "Bash(git push*)" --deny "Bash(gh pr*)" --deny "Bash(gh release*)"
 ```
 Then verify yourself: `git diff --stat`, run the project's scoped tests. Grok's claim of success is not verification.
 
@@ -64,14 +69,16 @@ Omit `--always-approve`; add `--deny` rules so it stays read-only. `--no-memory`
 
 ### Risky/parallel work → worktree isolation
 ```bash
-grok -w grok-attempt -p "<task>" --always-approve --output-format json
+grok -w grok-attempt -p "<task>" --always-approve --output-format json \
+  --deny "Bash(git push*)" --deny "Bash(gh pr*)" --deny "Bash(gh release*)"
 ```
 `-w/--worktree [name]` runs in a fresh git worktree off HEAD (`--worktree-ref <ref>` to base elsewhere). Inspect with `grok worktree` / plain git; merge only what survives review.
 
 ### Multi-step scripted session
 ```bash
 SID=$(grok -p "Step 1: analyze X. Report findings, change nothing." --cwd <repo> --output-format json | jq -r '.sessionId')
-grok -p "Step 2: now implement what you proposed." -r "$SID" --always-approve --output-format json
+grok -p "Step 2: now implement what you proposed." -r "$SID" --always-approve --output-format json \
+  --deny "Bash(git push*)" --deny "Bash(gh pr*)" --deny "Bash(gh release*)"
 ```
 Continuation is via `-r/--resume <sessionId|title>` (or `-c` for the most recent session in the cwd). `-s/--session-id` names a NEW session and takes an unused UUID; it does not resume, and passing a prior id errors. `--fork-session` branches a resumed session instead of extending it; `--restore-code` checks out the original session's commit when resuming.
 

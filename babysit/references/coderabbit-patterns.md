@@ -5,8 +5,8 @@ Learned patterns for review-bot findings (CodeRabbit first, any bot in
 shortcut for the Decline verdict in SKILL.md §5, never a replacement for
 checking the claim against the code.
 
-When a babysit ends, append any dismissal pattern seen twice (same reason,
-two items in one PR or one item in two PRs). One sighting is not a pattern.
+"Seen twice" means the same reason on two items in one PR, or on one item in
+two PRs. One sighting is not a pattern.
 
 Never auto-dismiss, whatever the confidence: security, privacy, auth, data
 loss, migrations, concurrency, or any finding whose suggested fix is small and

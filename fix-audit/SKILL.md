@@ -15,7 +15,7 @@ Close a list of audit or review findings with proof, and leave clean commits.
 2. **Fix each finding at its root cause.** Before you edit a shared function, find all of its callers.
    Fix the shared code once. Do not patch each caller.
 3. **Prove each fix.** Add or change a test that fails on the old code and passes on the new code.
-   Revert the fix, run the test and see it fail, then restore the fix. Run only that test, and record its real output.
+   Prove it with `~/Github/agent-skills/prove-test-fails/SKILL.md`: its script removes the fix for one run and writes the file back. Do not revert by hand: `git checkout --` and `git restore` wait for a permission prompt. Record the `PROVED` line.
    A finding that a test cannot reach gets a check that can (a command, a log value, a screenshot), or `UNVERIFIED: <reason>`.
 4. **Check the result once.** After all fixes, run the build once and the full suite once on the result.
    Run a slow suite in the background. A FAIL that the fixes caused goes back to step 2.
