@@ -20,6 +20,14 @@ project from context (working directory, recent conversation, branch
 name). If you can't tell, ASK — guessing wrong on a write is worse than a
 one-line clarifying question.
 
+## Priorities
+
+A site defines its own priority names, and an unknown one fails with "The
+priority selected is invalid". Some sites have no `Blocker`. There, set
+`Highest`, add a `Blocks` link to the ticket that it blocks, and add the label
+`blocker`. In the API the blocker is `inwardIssue`: read the link back to check
+its direction.
+
 ## Your primary project
 
 `defaults.primary_project` in `local-config.yml` is the project you spend
