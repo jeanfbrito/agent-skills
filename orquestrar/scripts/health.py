@@ -383,7 +383,7 @@ def run_findings(workers, tasks, cards, limits, now, builders=('codex', 'grok'),
     for x in steps:
         what = {'qa': 'Move it to Ready, so QA takes it.', 'merge': 'Merge it with the procedure of the profile.'}.get(
             x['step'], f"Start the {x['step']} step with {x['agent']}." if x['agent'] else f"Start the {x['step']} step when a slot is free.")
-        out.append(dict(finding('next-step', f"card {x['card']}", x['why'], what), step=x['step'], agent=x['agent']))
+        out.append(dict(finding('next-step', f"card {x['card']}", x['why'], what), step=x['step'], agent=x['agent'], nth=x.get('nth', 0)))
     return out
 
 
@@ -465,7 +465,7 @@ def next_steps(cards, tasks, workers, limits, builders=('codex', 'grok'), review
                 steps = [] if 'qa' in side else ['qa']
             else:
                 steps = [] if side else [step]  # a merge, plan or fix waits for the workers that still run
-        for step in steps:
+        for i, step in enumerate(steps):
             if step in ('qa', 'merge'):
                 out.append(dict(card=n, step=step, agent=None, why=why))
                 continue
@@ -487,7 +487,8 @@ def next_steps(cards, tasks, workers, limits, builders=('codex', 'grok'), review
             if pool:
                 free[pool[0]] -= 1
                 reviewed.add(pool[0])  # the next review of this pass goes to another agent first
-            out.append(dict(card=n, step=step, agent=pool[0] if pool else None, why=why + note + ('' if pool else '; no free slot for it')))
+            nth = len(passed) + side.count('review') + i if step == 'review' else 0  # which review of the lane this is
+            out.append(dict(card=n, step=step, agent=pool[0] if pool else None, why=why + note + ('' if pool else '; no free slot for it'), nth=nth))
     return out
 
 def remember(state, found, now):
@@ -708,7 +709,8 @@ def plan_dispatch(found, cards, sent, now, root, plans, max_n=2, again=1800, bas
         if f['kind'] != 'next-step' or f.get('step') not in DISPATCH or not f.get('agent') or len(out) >= max_n:
             continue
         n, c = f['who'].removeprefix('card '), cards.get(f['who'].removeprefix('card '), {})
-        key = f"{n}:{f['step']}:{f['evidence'][:80]}"
+        nth = f.get('nth', 0)  # the second review of a lane is not a repeat of the first
+        key = f"{n}:{f['step']}:{nth}:{f['evidence'][:80]}"
         if now - sent.get(key, 0) < again:
             continue
         plan = plan_of(n, plans)
@@ -726,7 +728,7 @@ def plan_dispatch(found, cards, sent, now, root, plans, max_n=2, again=1800, bas
             target = (f'Check the plan at {plan} against the code. Look for wrong causes, missing steps, callers it does not name, '
                       'tasks that change the same file, checks that pass when the work is wrong, and a simpler approach.')
         who = f['agent'].capitalize()
-        twin = '-2' if any((d['card'], d['agent']) == (n, f['agent']) for d in out) else ''  # two sessions of one agent
+        twin = f'-{nth + 1}' if nth else ''  # two sessions of one agent write two files
         report = pathlib.Path(root, '.localdev/workflow/reviews', f"rv{n}-{f['agent']}-{time.strftime('%H%M', time.localtime(now))}{twin}.md")
         out.append(dict(key=key, card=n, agent=f['agent'], title=f"#{n} {DISPATCH[f['step']]} ({who}, auto)",
                         spec=REVIEW_SPEC.format(n=n, step=DISPATCH[f['step']], title=c.get('title', ''), root=root, target=target, report=report)))
@@ -868,8 +870,17 @@ def test():
     ok2 = [T2('r1', '#9 review (Grok)', 'PASS', 500), T2('r2', '#9 review (Claude)', 'PASS', 400)]
     assert steps(lane(), built + [T2('q', '#9 QA', 'FAIL', 600)] + ok2) == ['fix']
     assert steps(lane(), built + [T2('q', '#9 QA', 'FAIL', 600)] + ok2 + [T2('q2', '#9 QA', 'PASS', 300)]) == ['merge']  # QA rerun
-    pair = plan_dispatch([dict(finding('next-step', 'card 9', 'e', 'x'), step='review', agent='grok')] * 2, {'9': dict(lane='abc')}, {}, now, '/r', '/p')
-    assert len({d['spec'] for d in pair}) == 2  # two reviews by one agent write two report files
+    # two reviews of one card, both by grok, with room for one start in a pass
+    def go(sent, ws=(), max_n=1, at=now):
+        fs = [dict(finding('next-step', 'card 9', x['why'], 'x'), step=x['step'], agent=x['agent'], nth=x['nth'])
+              for x in next_steps(lane(), built, list(ws), {'grok': 3}, ('grok',))]
+        got = plan_dispatch(fs, {'9': dict(lane='abc')}, sent, at, '/r', '/p', max_n)
+        sent.update({d['key']: at for d in got})
+        return got
+    assert len({d['spec'] for d in go({}, max_n=2)}) == 2  # two report files
+    for seen in ([], rw):  # the first review does not show as a worker yet, or it does
+        sent = {}
+        assert [len(go(sent)), len(go(sent, seen, at=now + 120)), len(go(sent, seen, at=now + 240))] == [1, 1, 0]
     # dispatcher
     two = [dict(id='b', task_title='#9 build (Grok)', result=None, completed_at=datetime.fromtimestamp(now - 3000, timezone.utc).isoformat())] + [
         dict(id=i, task_title=t, result={'subject': 'PASS'}, completed_at=datetime.fromtimestamp(now - m, timezone.utc).isoformat())
@@ -939,7 +950,7 @@ def test():
         st = {'dispatched': {'old': now - 4000}}
         todo, owned = to_dispatch(args, fs[:2], st, now)
         assert owned == {'28'}, owned  # card 10 has several lanes: the coordinator still hears of it
-        assert dispatch(args, bad_orca, todo, st, now) == 0 and list(st['dispatched']) == ['28:review:#28 fix ended PASS (t1)'], st
+        assert dispatch(args, bad_orca, todo, st, now) == 0 and list(st['dispatched']) == ['28:review:0:#28 fix ended PASS (t1)'], st
         todo, owned = to_dispatch(args, fs[:1], st, now + 120)
         assert todo == [] and owned == {'28'}  # the same review is not tried again, and stays the watch's
         assert len(told) == 1 and '#28 lane review' in told[0], told
