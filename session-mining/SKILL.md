@@ -26,9 +26,8 @@ Do not create another transcript parser.
   Process large output with context-mode and return only the needed summary.
 - Do not publish raw transcripts, copy credentials, or include real transcripts
   in tests. Read files only within the user's requested scope.
-- Before drafting public text, read `~/Github/agent-skills/shared/tone.md`.
-  Use real numbers only. Anonymize customer details. Describe gaps as scope,
-  not failure, and avoid a defensive lead.
+- Before drafting public text, read and apply
+  `~/Github/agent-skills/shared/tone.md`.
 - Show the exact draft for approval before publication. Reading history does
   not authorize memory changes, skill creation, or wiki edits.
 

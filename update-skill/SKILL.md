@@ -52,9 +52,9 @@ first person framing risk.
   against the symlink target's apparent location and breaks silently.
 - **Tone rules for outward-facing text.** Any skill that drafts text
   another person reads (posts, tickets, replies, digests, proposals) must
-  `Read` `~/Github/agent-skills/shared/tone.md` and call out its key rules
-  inline in the SKILL.md body (real numbers only, frame gaps as scope not
-  failure, no defensive lead, anonymize) — don't just link to it silently.
+  tell the agent to `Read` `~/Github/agent-skills/shared/tone.md` before
+  the draft. Do not copy its rules into the skill, because copies drift. Add
+  only a tone rule that is specific to the skill.
 - **Draft-first, always.** Anything that posts, files, or sends externally
   (Confluence, Jira, chat channels, PRs) must present the exact final text
   to the user and get explicit approval before any send/file action. No
@@ -124,8 +124,7 @@ Before presenting a new or updated skill as done, verify:
       when, and adds a quoted phrase only where the frontmatter rules allow it
 - [ ] Every cross-repo reference uses an absolute `~/Github/agent-skills/...`
       path, never relative
-- [ ] Outward-facing skills load `shared/tone.md` and call out its rules
-      inline
+- [ ] Outward-facing skills load `shared/tone.md` and do not copy its rules
 - [ ] Anything that posts/files/sends externally is draft-first with
       explicit approval before action
 - [ ] Per-user state/secrets live in a gitignored `local-config.yml`, not

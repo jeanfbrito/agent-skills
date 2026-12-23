@@ -34,5 +34,8 @@ dictionary. Request the standard at https://www.asd-ste100.org/STE_downloads.htm
   text of the standard is stored, because ASD does not permit reproduction
   without written authority.
 
+- `SKILL.md`: the note on dictionary compliance appears only with the rule table,
+  and two repeats of the hedge rule under "Boundaries" are removed.
+
 To update: diff a fresh clone against this directory, keep the local changes,
 and run `python3 scripts/ste-lint.py --selftest`.
