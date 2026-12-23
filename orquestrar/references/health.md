@@ -26,8 +26,10 @@ with the run, the board folder, the slot limits and the disk minimums. Put the f
   - `qa-no-proof`: a QA run started for a card with no `Lane proof:` line. See the QA block of specs.md.
   - `qa-brief-rules`: a QA brief lacks the lines of the QA block in specs.md. Send the block to the worker, and
     copy it word for word into the next QA brief.
-- **`NEXT-STEP`**: the next step of each card with no worker, and a free agent for it. It follows the pipeline plan,
-  plan review, build, two reviews, QA, merge. A reviewer comes from another model than the author, or from a new
+- **`NEXT-STEP`**: the next steps of each card, and a free agent for each. It follows the pipeline plan, plan review,
+  build, two reviews, QA, merge. The two reviews run side by side. A lane with a `Lane proof:` line gets QA beside
+  them. A card with a `Risk: low` line needs one review. A review that ends FIX or FAIL needs a fix, also when
+  another review passes later. A reviewer comes from another model than the author, or from a new
   session. A build waits while another open build holds one of its files. A card with a `Hold:` line gets no next
   step.
 

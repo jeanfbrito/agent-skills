@@ -395,28 +395,41 @@ OPEN_STATUS = ACTIVE | {'to do', 'a fazer'}
 
 
 def next_steps(cards, tasks, workers, limits, builders=('codex', 'grok'), reviews=2, busy=None, escalate='claude'):
-    """Stage 1 dispatcher, advice only. For each card with no open worker, the next pipeline step and a free agent for it.
+    """Stage 1 dispatcher, advice only. For each card, the next pipeline steps and a free agent for each.
 
     Rules (after orca-ensemble's dispatchPlan): a card is ready when its dependencies are Ready; a reviewer is never an
     agent that wrote the plan or the code it reviews; a build or fix waits while another open build or fix holds one of
-    its files; a lane needs `reviews` PASS reviews from different agents after its last build or fix. QA takes Ready
-    cards by itself, and a merge stays with the coordinator. Returns a list of dicts: card, step, agent, why."""
+    its files; a lane needs `reviews` PASS reviews after its last build or fix, one with `Risk: low` on its card. The
+    reviews run side by side, and a lane with a `Lane proof:` line gets QA beside them on the same commit: on
+    2026-12-18 the QA copies stood free for 9.8 of 11 hours while cards waited for reviews in a row. A merge needs the
+    reviews and a QA PASS after the last build or fix, and stays with the coordinator. Returns a list of dicts: card,
+    step, agent, why."""
     free = {a: limits.get(a, 0) - sum(w['agent'] == a for w in workers) for a in limits}
     busy = set(busy or ()) | {n for w in workers for n in numbers(w['title'])}  # also cards that a QA worker covers
     held = {f for n in busy if n in cards for w in workers if n in numbers(w['title']) and step_of(w['title']) in ('build', 'fix')
             for f in cards[n].get('files', ())}
+    running = {}
+    for w in workers:
+        for n in numbers(w['title']):
+            running.setdefault(n, []).append(step_of(w['title']))
     done = [t for t in tasks if t.get('completed_at')]
     out = []
     for n, c in sorted(cards.items(), key=lambda kv: int(kv[0])):
-        if c['status'] not in OPEN_STATUS or n in busy or c.get('hold'):
+        if c['status'] not in OPEN_STATUS or c.get('hold'):
             continue
+        side = running.get(n, [])
+        if n in busy and not (side and set(side) <= {'review', 'qa'}):
+            continue  # a plan, build or fix holds the card, or a worker whose title names no step
+        need = 1 if c.get('risk') == 'low' else reviews
         hist = sorted((t for t in done if n in numbers(t.get('task_title')) and step_of(t.get('task_title'))),
                       key=lambda t: iso(t['completed_at']))
+        passed = []
         if not hist:
-            if c['status'] in ('to do', 'a fazer') and all(cards.get(d, {}).get('status') in DONE for d in c.get('deps', ())):
+            if not side and c['status'] in ('to do', 'a fazer') and all(cards.get(d, {}).get('status') in DONE for d in c.get('deps', ())):
                 step, why, authors, reviewed = 'plan', 'no task yet, dependencies are Ready', set(), set()
             else:
                 continue
+            steps = [step]
         else:
             last = hist[-1]
             ls, lv = step_of(last['task_title']), verdict_of(last.get('result'))
@@ -425,39 +438,57 @@ def next_steps(cards, tasks, workers, limits, builders=('codex', 'grok'), review
                 continue
             why = f"{last['task_title']} ended {lv or 'without a verdict'} ({last['id']})"
             since = [t for t in hist if step_of(t['task_title']) in ('build', 'fix')]
-            reviewed = set()
             authors = {agent_of(t['task_title']) for t in hist if step_of(t['task_title']) in ('plan', 'build', 'fix')} - {None}
-            if step == 'review' and ls == 'fix' and re.search(r'(?i)\bqa\b|integra', last['task_title'] + ' ' + c.get('situation', '')):
+            after = [t for t in hist if not since or iso(t['completed_at']) > iso(since[-1]['completed_at'])]
+            passed = [agent_of(t['task_title']) for t in after if step_of(t['task_title']) == 'review' and verdict_of(t.get('result')) == 'PASS']
+            passed = [x for x in passed if x]  # a title with no agent, such as a send-back fix that names a review, is no reviewer
+            reviewed = set(passed)
+            qa_ok = any(step_of(t['task_title']) == 'qa' and verdict_of(t.get('result')) == 'PASS' for t in after)
+            runs = [t for t in after if step_of(t['task_title']) == 'qa' and verdict_of(t.get('result'))][-1:]  # a QA rerun replaces its verdict
+            bad = [t for t in after if step_of(t['task_title']) == 'review'] + runs
+            bad = [t for t in bad if verdict_of(t.get('result')) in ('FIX', 'FAIL')]
+            if bad and step != 'fix':  # side by side, a PASS can end after a FIX and must not hide it
+                step, why = 'fix', f"{bad[-1]['task_title']} ended {verdict_of(bad[-1].get('result'))} ({bad[-1]['id']}), and no fix followed it"
+            elif step == 'review' and ls == 'fix' and re.search(r'(?i)\bqa\b|integra', last['task_title'] + ' ' + c.get('situation', '')):
                 step = 'qa'  # a fix for a QA failure goes back to QA
+            elif step in ('review', 'merge'):
+                if len(passed) >= need:  # tasks, not agents: a second session of the same model counts
+                    step = 'merge' if qa_ok else 'qa'
+                else:
+                    step = 'review'  # a QA PASS does not replace a review
             if step == 'review':
-                after = [t for t in hist if not since or iso(t['completed_at']) > iso(since[-1]['completed_at'])]
-                passed = [agent_of(t['task_title']) for t in after if step_of(t['task_title']) == 'review' and verdict_of(t.get('result')) == 'PASS']
-                passed = [x for x in passed if x]  # a title with no agent, such as a send-back fix that names a review, is no reviewer
-                if len(passed) >= reviews:  # tasks, not agents: a second session of the same model counts
-                    step = 'qa'
-                reviewed = set(passed)
-        if step in ('qa', 'merge'):
-            out.append(dict(card=n, step=step, agent=None, why=why))
-            continue
-        if step in ('build', 'fix') and held & set(c.get('files', ())):
-            out.append(dict(card=n, step=step, agent=None, why=why + '; waits: an open build holds ' + ', '.join(sorted(held & set(c['files'])))))
-            continue
-        pool = [a for a in builders if free.get(a, 0) > 0]
-        if step in ('review', 'plan-review'):
-            pool.sort(key=lambda a: 2 if a in authors else 1 if a in reviewed else 0)  # the author's model comes last
-            if pool and (pool[0] in authors or pool[0] in reviewed):
-                why += f'; {pool[0]} wrote it, so use a new {pool[0]} session'
-        failed = sum(verdict_of(t.get('result')) in ('FIX', 'FAIL') for t in hist)
-        if step in ('fix', 'plan') and failed >= ESCALATE:
-            out.append(dict(card=n, step=step, agent=escalate, why=why + f'; {failed} failed rounds, so {escalate} takes it (an extra worker if no slot)'))
-            continue
-        if step in ('fix', 'plan'):
-            pool.sort(key=lambda a: a not in authors)  # the author fixes its own code or plan first
-        if pool:
-            free[pool[0]] -= 1
-        out.append(dict(card=n, step=step, agent=pool[0] if pool else None, why=why + ('' if pool else '; no free slot for it')))
+                steps = ['review'] * max(0, need - len(passed) - side.count('review'))
+                if c.get('proof') and not qa_ok and 'qa' not in side:
+                    steps.append('qa')
+                    why += '; the lane has its proof, so QA runs beside the reviews on the same commit'
+            elif step == 'qa':
+                steps = [] if 'qa' in side else ['qa']
+            else:
+                steps = [] if side else [step]  # a merge, plan or fix waits for the workers that still run
+        for step in steps:
+            if step in ('qa', 'merge'):
+                out.append(dict(card=n, step=step, agent=None, why=why))
+                continue
+            if step in ('build', 'fix') and held & set(c.get('files', ())):
+                out.append(dict(card=n, step=step, agent=None, why=why + '; waits: an open build holds ' + ', '.join(sorted(held & set(c['files'])))))
+                continue
+            pool = [a for a in builders if free.get(a, 0) > 0]
+            note = ''
+            if step in ('review', 'plan-review'):
+                pool.sort(key=lambda a: 2 if a in authors else 1 if a in reviewed else 0)  # the author's model comes last
+                if pool and (pool[0] in authors or pool[0] in reviewed):
+                    note = f'; {pool[0]} wrote it, so use a new {pool[0]} session'
+            failed = sum(verdict_of(t.get('result')) in ('FIX', 'FAIL') for t in hist)
+            if step in ('fix', 'plan') and failed >= ESCALATE:
+                out.append(dict(card=n, step=step, agent=escalate, why=why + f'; {failed} failed rounds, so {escalate} takes it (an extra worker if no slot)'))
+                continue
+            if step in ('fix', 'plan'):
+                pool.sort(key=lambda a: a not in authors)  # the author fixes its own code or plan first
+            if pool:
+                free[pool[0]] -= 1
+                reviewed.add(pool[0])  # the next review of this pass goes to another agent first
+            out.append(dict(card=n, step=step, agent=pool[0] if pool else None, why=why + note + ('' if pool else '; no free slot for it')))
     return out
-
 
 def remember(state, found, now):
     """Add 'minutes' to each finding, move the findings that ended to the history and mark repeats. Returns the new state."""
@@ -488,6 +519,7 @@ def read_cards(folder):
         lane = re.search(r'^Lane:\s*(.*)$', s, re.M)
         missing = re.search(r'^Missing:\s*(.*)$', s, re.M)
         proof = re.search(r'^Lane proof:\s*(\S.*)$', s, re.M)
+        risk = re.search(r'^Risk:\s*(\w+)', s, re.M)
         tm = re.search(r'^title:\s*(?:>-\s*\n((?:[ ]+.*\n)+)|(.*))', head + '\n', re.M)
         dm = re.search(r'^dependencies:(.*(?:\n[ ]+- .*)*)', head, re.M)
         deps = re.findall(r'(\d+)', dm[1]) if dm else []
@@ -501,7 +533,7 @@ def read_cards(folder):
             cards[re.search(r'\d+', v['id'])[0]] = dict(status=v.get('status', '').lower(), updated=updated, archived='archive' in p.parts,
                                                         review=rev[1] if rev else '', situation=sit[1] if sit else '',
                                                         deps=deps, files=files, lane=lane[1].strip() if lane else '',
-                                                        missing=missing[1] if missing else '', proof=proof[1] if proof else '',
+                                                        missing=missing[1] if missing else '', proof=proof[1] if proof else '', risk=risk[1].lower() if risk else '',
                                                         title=' '.join((tm[1] or tm[2] or '').split()).strip('\'"') if tm else '')
     return cards
 
@@ -694,7 +726,8 @@ def plan_dispatch(found, cards, sent, now, root, plans, max_n=2, again=1800, bas
             target = (f'Check the plan at {plan} against the code. Look for wrong causes, missing steps, callers it does not name, '
                       'tasks that change the same file, checks that pass when the work is wrong, and a simpler approach.')
         who = f['agent'].capitalize()
-        report = pathlib.Path(root, '.localdev/workflow/reviews', f"rv{n}-{f['agent']}-{time.strftime('%H%M', time.localtime(now))}.md")
+        twin = '-2' if any((d['card'], d['agent']) == (n, f['agent']) for d in out) else ''  # two sessions of one agent
+        report = pathlib.Path(root, '.localdev/workflow/reviews', f"rv{n}-{f['agent']}-{time.strftime('%H%M', time.localtime(now))}{twin}.md")
         out.append(dict(key=key, card=n, agent=f['agent'], title=f"#{n} {DISPATCH[f['step']]} ({who}, auto)",
                         spec=REVIEW_SPEC.format(n=n, step=DISPATCH[f['step']], title=c.get('title', ''), root=root, target=target, report=report)))
     return out
@@ -805,7 +838,38 @@ def test():
     merged = {'6': dict(status='ready', updated=now - 3600, review='', situation='merged abc1234')}
     assert [x['kind'] for x in run_findings([], [], merged, {}, now)] == ['archive']
     kinds = sorted((x['kind'], x['who']) for x in run_findings(ws, tasks, cards, {'claude': 3, 'grok': 1}, now))
-    assert kinds == [('free-slot', 'grok'), ('next-step', 'card 3'), ('next-step', 'card 7'), ('orphan-card', 'card 9'), ('review-loop', 'card 9'), ('shared-error', 'LNK1120')], kinds
+    # card 3 after a fix: its two reviews start side by side
+    assert kinds == [('free-slot', 'grok'), ('next-step', 'card 3'), ('next-step', 'card 3'), ('next-step', 'card 7'), ('orphan-card', 'card 9'), ('review-loop', 'card 9'), ('shared-error', 'LNK1120')], kinds
+    # 2026-12-18: low-risk cards need one review; QA runs beside the reviews; a QA PASS never replaces a review
+    def T2(i, title, verdict, ago):
+        return dict(id=i, task_title=title, completed_at=datetime.fromtimestamp(now - ago, timezone.utc).isoformat(),
+                    result=dict(subject=verdict or ''))
+    built = [T2('b', '#9 build (Claude)', None, 900)]
+    lane = lambda **k: {'9': dict(status='reviewing', deps=[], files=[], **k)}
+    steps = lambda cs, ts, ws=(): sorted(x['step'] for x in next_steps(cs, ts, list(ws), {'claude': 2, 'grok': 2}, ('claude', 'grok')))
+    assert steps(lane(), built) == ['review', 'review']  # no proof yet: two reviews, no QA
+    assert steps(lane(proof='abc1234 build PASS'), built) == ['qa', 'review', 'review']
+    assert steps(lane(proof='p', risk='low'), built) == ['qa', 'review']
+    one = built + [T2('r', '#9 review (Grok)', 'PASS', 600)]
+    assert steps(lane(risk='low'), one) == ['qa']
+    assert steps(lane(risk='low'), one + [T2('q', '#9 QA', 'PASS', 300)]) == ['merge']
+    assert steps(lane(), built + [T2('q', '#9 QA', 'PASS', 300)]) == ['review', 'review']  # QA passed, the reviews still run
+    rw = [dict(base, agent='grok', title='#9 review (Grok)')]
+    assert steps(lane(proof='p'), built, rw) == ['qa', 'review']  # one review runs: the second and QA start beside it
+    assert steps(lane(proof='p'), built, rw + [dict(base, title='#9 QA')]) == ['review']
+    assert steps(lane(), built, [dict(base, title='#9 fix (Claude)')]) == []  # a fix holds the card
+    old_qa = [T2('q0', '#9 QA', 'PASS', 1200)] + built + [T2('r1', '#9 review (Grok)', 'PASS', 500), T2('r2', '#9 review (Claude)', 'PASS', 400)]
+    assert steps(lane(), old_qa) == ['qa']  # a QA PASS before the last build does not count
+    no = [T2('n', '#9 review (Grok)', 'FIX', 600), T2('y', '#9 review (Claude)', 'PASS', 500)]
+    assert steps(lane(proof='p'), built + no) == ['fix']  # a PASS that ends after a FIX does not hide it
+    assert steps(lane(proof='p'), built + no, [dict(base, title='#9 QA')]) == []  # the fix waits for the QA run
+    assert steps(lane(), built + no + [T2('y2', '#9 review (Grok)', 'PASS', 400), T2('q', '#9 QA', 'PASS', 300)]) == ['fix']
+    assert steps(lane(proof='p'), built + no + [T2('f', '#9 fix (Claude)', None, 200)]) == ['qa', 'review', 'review']
+    ok2 = [T2('r1', '#9 review (Grok)', 'PASS', 500), T2('r2', '#9 review (Claude)', 'PASS', 400)]
+    assert steps(lane(), built + [T2('q', '#9 QA', 'FAIL', 600)] + ok2) == ['fix']
+    assert steps(lane(), built + [T2('q', '#9 QA', 'FAIL', 600)] + ok2 + [T2('q2', '#9 QA', 'PASS', 300)]) == ['merge']  # QA rerun
+    pair = plan_dispatch([dict(finding('next-step', 'card 9', 'e', 'x'), step='review', agent='grok')] * 2, {'9': dict(lane='abc')}, {}, now, '/r', '/p')
+    assert len({d['spec'] for d in pair}) == 2  # two reviews by one agent write two report files
     # dispatcher
     two = [dict(id='b', task_title='#9 build (Grok)', result=None, completed_at=datetime.fromtimestamp(now - 3000, timezone.utc).isoformat())] + [
         dict(id=i, task_title=t, result={'subject': 'PASS'}, completed_at=datetime.fromtimestamp(now - m, timezone.utc).isoformat())
