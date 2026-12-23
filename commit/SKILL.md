@@ -31,18 +31,7 @@ The `<base>..HEAD` log tells you whether this branch already has commits — thi
 
 ### 2. Analyze and group changes
 
-For task-specific publication from a shared or dirty tree, use task-delta isolation.
-Read `~/Github/agent-skills/commit/references/task-delta.md` before editing source.
-Capture explicit paths before the task. A reviewer must inspect the full delta before sealing it.
-The agent can act as reviewer within the authorized task. Ask the user only about ambiguous ownership or expanded scope.
-A baseline does not establish authorship. Do not seal unrelated edits, including edits in the same file.
-After authorized staging, run the sealed delta check against the publication repository.
-Stop if the source, baseline, or reviewed delta changed, or if application is ambiguous.
-The helper does not stage, commit, push, execute manifest commands, or change source files.
-Keep the captured source HEAD fixed through sealing. A changed HEAD invalidates the capture.
-Never rewrite its recorded HEAD or hashes. Use the bounded recovery in the task-delta reference when ownership is clear.
-On Windows, use `python -X utf8 -I`. Preserve line endings during checkout and patch application.
-Require a successful full review display before sealing. A review file alone does not prove that display completed.
+When the tree holds edits of another agent or another task, read `~/Github/agent-skills/commit/references/task-delta.md` before you stage. It isolates and checks one concern. The index of a tree is shared too: while another agent works in it, do not stage. Commit with `git commit -- <paths>`, which takes only those paths.
 
 Start from the `--stat` summaries. Read the diff of a file (`git diff -- <file>`) when this session did not write the change or when its grouping is unclear. Read a large diff file by file, not as one dump.
 
@@ -87,10 +76,7 @@ Before the first commit in a repo, turn on the commit hooks the repo ships. If `
 Before each commit, run the repository's own format check on the staged files. A linter does not check layout: on Rocket.Chat PR #43785, oxlint passed and CI failed on `yarn format:check` (oxfmt). Use the `format:check` script in `package.json` when it exists, else the formatter that the repo configures (prettier, oxfmt). For a blob staged from a scratch file, check the staged content inside the repo with its repo path: `git show :<repo-path> | npx prettier --check --stdin-filepath <repo-path>`. A check of the scratch file outside the repo uses another config and can give a false warning. If the check fails, format the file, stage it again, and check again. The `format-check-advisor` hook of the agentic workflow framework reports the same problem before a commit or push, if you installed that framework.
 
 Existing commit authorization includes normal staging within its scope. Do not request separate staging approval.
-For a sealed task delta, stage only that concern in the publication tree under that authorization.
-Run `verify-staged` immediately before each authorized commit. Stop if the check fails.
-Do not stage a whole shared-source file merely because it is a captured task path.
-For other groups, stage the relevant files and commit. Use native git commands only — this ensures the user's configured git identity (name, email, GPG signing) is used correctly.
+Stage the relevant files and commit. Use native git commands only — this ensures the user's configured git identity (name, email, GPG signing) is used correctly.
 Untracked files are the exception to staging without approval. Before `git add`, list each untracked path you will include and ask about it.
 Ask even when a committed change needs the file. Skip the question only for paths the user approved in this session.
 
@@ -129,35 +115,11 @@ Mark uncommitted concerns `NOT COMMITTED`. A backup or worktree is not a commit.
 For stacks, include each node's validator result and remaining `FAIL` or `UNVERIFIED` checks.
 Do not describe an incomplete node as verified because the integrated tree passed.
 
-### 5. Generate MR/PR description
-
-Read `~/Github/agent-skills/shared/tone.md` before drafting outward-facing text.
-Use real numbers, frame gaps as scope, avoid a defensive lead, and anonymize customer details.
-Show the exact draft for approval before any external publication.
-
-After all commits are made, produce a short summary suitable for a Merge Request or Pull Request description. To write this, look at **all commits on the branch** (not just the ones you created now): `git log --oneline <base>..HEAD`.
-
-The description should:
-
-- Summarize what the branch accomplishes overall (1-2 sentences)
-- List the key changes as bullet points
-- Be written for a reviewer who hasn't seen the code yet — explain the *why*, not just the *what*
-- Be concise — a few bullet points, not an essay
-
-**Example output:**
-
-> Adds backend support for fetching related documents from the Lexion API and displaying them in the legal dashboard.
->
-> - Implement Lexion client method for related document lookup
-> - Add `document_details` endpoint to surface related docs
-> - Scope document visibility through `visible_legal_tasks`
-> - Fix Lexion client stub in legal dashboard spec
-
-Present this to the user so they can copy it directly into their MR/PR.
+For a PR description, use the `pr-description` skill.
 
 ## Edge cases
 
 - **Nothing to commit**: If `git status` shows a clean working tree, say so and stop.
-- **Files already staged**: Check `git diff --cached --stat` before you stage more, because a commit takes everything in the index. Staged files can be left from other work. If they are one concern and part of this request, commit them as staged. If some are unrelated, take them out of the index with `git restore --staged <path>` (the edits stay in the working tree) and name them in the report.
+- **Files already staged**: Check `git diff --cached --stat` before you stage more, because a commit takes everything in the index. Staged files can be left from other work. If they are one concern and part of this request, commit them as staged. If some are unrelated, take them out of the index with `git reset -q -- <path>` (the edits stay in the working tree) and name them in the report.
 - **Conflicts or merge state**: If the repo is in a merge/rebase state, warn the user and don't proceed with commits.
 - **Untracked files**: Ask before including untracked files — they might be intentionally untracked (build artifacts, local config, etc.). Never add files that look like secrets (`.env`, credentials, keys).
