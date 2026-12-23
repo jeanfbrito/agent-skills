@@ -181,7 +181,7 @@ that decides nothing new).
    skipped in an earlier cycle. For a verdict: `keep` sets the toggle default
    ON, `kill` deletes it and its toggle, `tweak: <note>` queues it. If
    `END-BLOCKED-CYCLE` appears, do not check the same evidence again: end the
-   open cycle with `--status "<before> -> blocked" --progress none` and the
+   open cycle with `--status "<before> -> blocked" --progress none --achieved no` and the
    missing evidence as `--next`, then unlock. Then the first line
    under **THIS CYCLE'S ITEM** decides the item (`WAITING`, `STALL`,
    `NO-CODE`, `CRITIC-DUE`, `EXHAUSTED`, `REVIEW-DUE`). With no item line, use "Picking
@@ -250,7 +250,7 @@ that decides nothing new).
      After two failed attempts at the same step, do the step back.
    - Only a human verdict can show the next fix: note `blocked --blocker
      human` once, set the row to `blocked`, then end this cycle with `--status
-     "<before> -> blocked" --progress none`. Do not leave a picked cycle open
+     "<before> -> blocked" --progress none --achieved no`. Do not leave a picked cycle open
      while waiting.
    Write a status change in the gap matrix when you decide it, not later.
    A change can pick between options that a reviewer could choose
@@ -308,7 +308,7 @@ names its section in `references/signals.md`:
 - `EXHAUSTED`: no row is open. Coverage, unblock and beyond mode take turns.
   Do not stop the loop.
 - `WAITING`: only the human can help. Write at most 5 asks, end the cycle
-  with `--status waiting`, and the orchestrator runs `S wait`.
+  with `--status waiting --achieved no`, and the orchestrator runs `S wait`.
 
 ## Critic gate and beyond mode
 

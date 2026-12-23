@@ -133,7 +133,7 @@ cycles). Each one now has a mechanism. The prose is for the judgment around it.
     - Sign: each run costs more (0.72 to 4.46 USD over 10 runs). Then a run
       fails at its start on a resume limit (204,800 tokens). Seen in 2 of 3 runs.
     - Rule: each cycle is a new run, and the state lives on disk.
-    - Mechanism: `references/drivers.md`, `tools/drive.sh`.
+    - Mechanism: `references/drivers.md`.
 25. **The next item lived in the stored prompt.**
     - Sign: the watcher rewrote the prompt after each run. A run that started
       before the rewrite did finished work again: 31 of 84 runs, about 19 USD.
@@ -166,8 +166,9 @@ cycles). Each one now has a mechanism. The prose is for the judgment around it.
       a missing commit, missing evidence, or a disagreement with the journal.
 30. **A session with no driver stopped when its turn ended.**
     - Sign: 5 cycles, then 8 hours idle, until the human came back.
-    - Rule: the skill starts its own driver at the end of the Start steps.
-    - Mechanism: `drive.sh --agent <cli> --detach` (`references/drivers.md`).
+    - Rule: the session is the orchestrator and starts the next cycle itself
+      (lesson 32). The skill does not start a driver outside the session.
+    - Mechanism: SKILL.md Start step 6, `references/drivers.md`.
 31. **The loop wrote its state only at the end of a cycle.**
     - Sign: a run that stopped in the middle left no record. The next run
       started that cycle from zero, and the report was a job at the end.
@@ -264,8 +265,8 @@ cycles). Each one now has a mechanism. The prose is for the judgment around it.
       stayed open across several fresh agents. They checked the same clips
       again. A different open row also prevented the old `WAITING` signal.
     - Rule: record the human blocker once, park the row and end the cycle.
-      Select independent open work. If six cycles produce no product change
-      or measurable progress, wait without an agent despite other open rows.
+      Select independent open work. The loop waits only when no row is open
+      (lesson 43).
     - Mechanism: `END-BLOCKED-CYCLE` closes a stranded cycle, `note pick`
       rejects a parked gap row, and `WAITING` checks the last human blocker
       and the idle run. The loop tests reproduce these states.

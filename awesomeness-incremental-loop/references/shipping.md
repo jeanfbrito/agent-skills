@@ -29,10 +29,11 @@ task, a journal change or a loop chore.
    them.
 3. Build, test and check in that worktree only. Run the senses (dev app,
    VMs, captures) from that worktree, so that a check sees only this task.
-4. Commit in the task branch. Push it and open the PR when the project rules
-   or the human approve it. Open a draft PR while a required platform check
-   is still open.
-5. Write the worktree path, the branch and the PR number in the item's gap
+4. Commit in the task branch. Push it when the project rules or the human
+   approve it, and write the PR title and body. The orchestrator opens the PRs
+   when the human is back, because each one needs approval. Use a draft PR
+   while a required platform check is still open.
+5. Write the worktree path, the branch and the PR number (when it exists) in the item's gap
    row and in the `commit` note. Then commit the journal on the loop branch.
 6. A follow-up for a task (a review comment, a CI failure, a missed case)
    goes on the same task branch and PR. Do not open a second PR for the same

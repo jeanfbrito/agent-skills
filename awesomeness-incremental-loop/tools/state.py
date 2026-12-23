@@ -1069,7 +1069,7 @@ def brief(a):
             row_status = next((status_of(r) for r in gap_rows if norm(r.get("Item", "")) == norm(row)), "")
             if row_status == "blocked":
                 out.append("END-BLOCKED-CYCLE: this cycle already recorded its blocker. Do not check the same "
-                           "evidence again. Record `note end --status \"<before> -> blocked\" --progress none --next "
+                           "evidence again. Record `note end --status \"<before> -> blocked\" --progress none --achieved no --next "
                            "\"the missing evidence\"`, then unlock. The next cycle skips this parked row.")
     else:
         ends = [e for e in trail if e.get("kind") == "end"]

@@ -143,8 +143,10 @@ Rules:
      cycle runs. In one run a demo agent stopped the leftover dev app on the
      shared debug port and killed the app of a running cycle.
 - **Ticket sync.** When the project tracks gap rows in an issue tracker, and
-  a cycle moves a row to `matches`, move the row's ticket to its done or QA
-  state after that cycle, with the commit in a remote link or comment. In
+  a cycle moves a row to `matches`, add the ticket, its next state and the
+  commit to the decisions file. When the human is back, show the list and make
+  the approved moves in one batch. A ticket write needs approval, and an
+  unattended cycle has nobody to give it. In
   one run the loop closed 37 rows, and all 75 tickets stayed in "To Do". The
   board showed no progress.
 - **Commit while a cycle runs.** Do not stage files: the git index is

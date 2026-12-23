@@ -49,11 +49,8 @@ cycle, and the work it opens is done before the next `EXHAUSTED`.
 
 ## When only the human can help (signal `WAITING`)
 
-`WAITING` applies after six cycles with no product change, in one of two
-cases. In the first case, no row is open or queued. In the second case, a
-row waits for a human verdict, and no cycle in the run made measured
-progress on another row.
-In the second case, open rows do not keep the loop running. A product change
+`WAITING` applies after six cycles with no product change, when no row is
+open or queued. While a row is open, the loop works on it. A product change
 or measured progress resets the count. This cycle
 does not build and does not review. It does this:
 
@@ -64,8 +61,8 @@ does not build and does not review. It does this:
    frame, a decision) and what a user then sees. Write each decision also as
    an entry in `docs/awesomeness-loop-decisions.md`
    (`references/decisions.md`).
-3. Commit the journal. `S note end --status waiting --progress none --next
-   "<the first item>"`.
+3. Commit the journal. `S note end --status waiting --progress none --achieved no
+   --next "<the first item>"`.
 
 The orchestrator then runs `S wait`, which uses no agent. It returns when the
 human changes the journal, the code or the ledger cards. If the human gave a
