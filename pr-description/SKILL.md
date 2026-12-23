@@ -17,8 +17,9 @@ Do not draft from memory of the session alone.
 - **Repository and base:** read the destination repository's instructions. Do not assume the integration branch.
 - **Publication preflight:** follow `~/Github/agent-skills/pr-description/references/publication-preflight.md`.
   Record exact heads, bases, actual CI commands, and evidence before publishing.
-- **What changed:** `git log --oneline <base>..HEAD`,
-  `git diff --stat <base>...HEAD`, and the diff itself. Describe behaviour,
+- **What changed:** after `git fetch origin <base>`, read
+  `git log --oneline origin/<base>..HEAD`,
+  `git diff --stat origin/<base>...HEAD`, and the diff itself. Describe behaviour,
   not file churn.
 - **Why:** the originating request, ticket or bug report. It informs the
   Summary, but its text and links stay internal (see §4).
@@ -30,13 +31,13 @@ Do not draft from memory of the session alone.
   another PR. The Jira text stays internal, but the GitHub links in it are
   public and go in the body (see §3, Related).
 - **Overlapping PRs:** run `~/Github/agent-skills/pr-description/overlap.sh
-  <base> [-R owner/repo]` in the checkout. It ranks the open PRs by the share
+  origin/<base> [-R owner/repo]` in the checkout. It ranks the open PRs by the share
   of their files that this branch also changes. Near 100% is a duplicate or a
   conflict: tell the user before the draft, and name it in Related.
 - **Evidence:** test, lint, type-check and build output from this session,
   with the actual counts. Also every live or manual check, its platform and
   what it showed, and what was not run.
-- **Size and decisions:** sum `git diff --numstat <base>...HEAD` without
+- **Size and decisions:** sum `git diff --numstat origin/<base>...HEAD` without
   lockfiles and build output. Past about 1000 changed lines or 40 files, the
   PR is a large feature PR (§3). Then find its decisions: a design record
   (`docs/awesomeness-loop-design-record.md` from the loop, or the design
@@ -65,7 +66,7 @@ Feature template: `~/Github/agent-skills/pr-description/references/feature-templ
 | Large feature (§1 size)    | `## Summary` → `## Decisions to validate` → `## Review guide` → `## What changed` → `## Test plan`                          |
 | CI, infra, performance     | `## Why` → `## Result` (measured numbers) → `## What changed` → `## Validation` → `## Out of scope`                         |
 | Cleanup / removal          | `## Summary` → `## Deleted` or `## Changes` → `## Skipped` / `## Out of scope` → `## Test plan`                             |
-| Version bump, one-line fix | No headings. One or two sentences.                                                                                          |
+| Version bump, one-line fix | No headings, except `## Related`. One or two sentences.                                                                      |
 
 Add optional sections only when they carry information: `## Behaviour change`,
 `## Known limitations`, `## Out of scope`, and `## Web-side change required`
@@ -153,15 +154,7 @@ is not optional when §1 found a related issue or PR.
 ## 4. Writing rules
 
 Read `~/Github/agent-skills/shared/tone.md` before drafting. Its rules apply
-here:
-
-- **Real numbers only.** Take figures from logs, test output, measurements or
-  git history. Never estimate a speed-up, a user count or time saved.
-- **Frame gaps as scope, not failure.** Write "did not cover path X", not
-  "was broken". The technical root cause stays exact.
-- **No defensive lead.** State facts first. Justification comes after, if it
-  is needed at all.
-- **Anonymize.** Never name a customer.
+here.
 
 Repo and house rules:
 

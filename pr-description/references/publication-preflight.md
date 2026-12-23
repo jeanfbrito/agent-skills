@@ -2,6 +2,10 @@
 
 ## Artifact and evidence
 
+A single PR from one session needs steps 1, 3, 5 and 6. The batch index, the node
+checks and the evidence manifests (steps 2, 4 and 7) are for a batch, a stack, or
+work across sessions.
+
 1. Read the destination repository's instructions, package scripts, and CI workflow files.
 2. Record a batch index entry for each proposed PR.
    Include repository, head branch, exact commit SHA, base branch and SHA, prerequisites, and uncommitted remainder.

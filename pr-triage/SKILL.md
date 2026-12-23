@@ -11,13 +11,8 @@ merge and the next action; theirs → what it is and what to reply.**
 ## Tone (outward text only)
 
 Suggested replies to authors are public. Read
-`~/Github/agent-skills/shared/tone.md` before you draft them. Key rules:
-
-- **No defensive lead.** Thank the author, state the concrete ask.
-- **Real facts only.** Every claim in a reply traces to a file:line, a check
-  log or a linked issue. No guessed causes presented as fact.
-- **Anonymize.** No customer names, no internal ticket text, no internal chat
-  links in replies (a bare Jira key is fine where the repo allows it).
+`~/Github/agent-skills/shared/tone.md` before you draft them. In replies, a bare Jira key is fine where the repo
+allows it. Internal ticket text and chat links are not.
 
 Write the report itself in the user's language. Write suggested replies in
 the language of the PR (usually English).
@@ -70,6 +65,25 @@ Then check across the user's PRs:
   and project memory for the PR number. A card can name a hidden risk that
   GitHub does not show, for example a runtime mismatch inside a string.
 
+## 2b. Close candidates
+
+Before the deep review, run these checks on every PR. Each hit is evidence
+for a close; quote it in the reply:
+
+- Dependency bump: the base `yarn.lock` already has the version or a newer
+  one, or no longer has the package.
+- Linked issue closed by another PR: read the closer with GraphQL
+  `issue.timelineItems(itemTypes:[CLOSED_EVENT]){... on ClosedEvent{closer}}`.
+- Target files deleted on the base: `git cat-file -e refs/pr-triage/base/<b>:<path>`.
+  This was the most frequent signal on long-lived repos.
+- Change already in the base: `git diff <merge-base> refs/pr-triage/<N> > p.patch`,
+  then `git apply --check -R p.patch` in a base worktree succeeds.
+- Stacked PR whose base PR was closed without a merge.
+- Older duplicates of a bot PR (step 4).
+
+A hit is not a verdict alone: a PR that targets deleted files can still carry
+an idea worth a new PR. Say so in the reply.
+
 ## 3. Third-party PRs — review draft
 
 Dispatch `reviewer` subagents with the brief in
@@ -91,25 +105,6 @@ a claim, not evidence.
   translation bot that targets the release branch, not the integration
   branch, is a configuration problem. Show what the diff does against the
   integration branch (for example, it deletes newer strings).
-
-## 4b. Close candidates
-
-Before the deep review, run these checks on every PR. Each hit is evidence
-for a close; quote it in the reply:
-
-- Dependency bump: the base `yarn.lock` already has the version or a newer
-  one, or no longer has the package.
-- Linked issue closed by another PR: read the closer with GraphQL
-  `issue.timelineItems(itemTypes:[CLOSED_EVENT]){... on ClosedEvent{closer}}`.
-- Target files deleted on the base: `git cat-file -e refs/pr-triage/base/<b>:<path>`.
-  This was the most frequent signal on long-lived repos.
-- Change already in the base: `git diff <merge-base> refs/pr-triage/<N> > p.patch`,
-  then `git apply --check -R p.patch` in a base worktree succeeds.
-- Stacked PR whose base PR was closed without a merge.
-- Older duplicates of a bot PR (step 4).
-
-A hit is not a verdict alone: a PR that targets deleted files can still carry
-an idea worth a new PR. Say so in the reply.
 
 ## 5. Report
 

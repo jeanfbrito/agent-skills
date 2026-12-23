@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Lists the open PRs that change files that this branch also changes, so a
 # duplicate or competing PR is found before a new one goes up.
-# Usage: overlap.sh <base> [head] [-R owner/repo] [-n count]   (in the checkout)
+# Usage: overlap.sh origin/<base> [head] [-R owner/repo] [-n count]   (in the checkout)
 # Output: the top <count> (default 10) PRs by the share of their own changed
 # files that this branch also changes. A duplicate shows near 100%. A large
 # PR that only shares a hot file (i18n, a registry) shows a low share.

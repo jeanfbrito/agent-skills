@@ -10,21 +10,14 @@ rabbit holes, or non-obvious solutions — run this skill to crystallize the
 experience into durable project knowledge, and to publish it where people
 actually see it.
 
-## Framing (READ FIRST — applies to EVERY section)
+## Framing (for every section)
 
 Post-mortems are outward-facing artifacts: enterprise customers, account
 managers, auditors, and future-you writing a PR description all read them.
 Negative framing damages trust even when technically accurate.
 
-**Read the full tone rules before drafting**:
-`~/Github/agent-skills/shared/tone.md` (REQUIRED — load it with Read).
-
-Minimum summary if that file is unavailable: frame untested paths as scope
-extension, not regression ("did not cover path X", never "shipped broken");
-keep technical root-cause analysis exact and unsoftened; never name the
-customer; real numbers only; grep the draft for
-`broken|regression|silently non-functional|never worked|failed in production|was a bug|shipped broken`
-and review every hit.
+Before you draft, read `~/Github/agent-skills/shared/tone.md` and apply it.
+Keep the technical root cause exact.
 
 ## Workflow
 
@@ -96,66 +89,32 @@ Clarify any misconceptions about what the solution achieves. If the original
 problem description was partially wrong, say so here.
 ```
 
-### 3. Extract rules for AGENTS.md
+### 3. Capture the lessons
 
-Read the project's `AGENTS.md` (or `CLAUDE.md` if that's the canonical file)
-and place new knowledge where it belongs:
-
-- **Hard-won warnings** — lessons that, if ignored, waste hours. Put them in
-  the project's critical/first-read section if it has one, otherwise the most
-  relevant existing section.
-- **Architecture knowledge** — file roles, system behavior, invariants
-  discovered during debugging.
-- **Debugging guidance** — if the task revealed a new class of bugs.
-
-**Rules for writing rules:**
-
-- State the rule as an imperative ("Do X", "Do NOT do Y").
-- Include the reason: what goes wrong if the rule is violated.
-- Include a concrete example if possible.
-- Reference the post-mortem doc for the full story.
-
-### 4. Create/update auto-memory
-
-In the session's auto-memory directory (`~/.claude/projects/<project>/memory/`),
-write one file per durable fact, using the current format — YAML frontmatter
-with `name` (kebab-case slug), `description` (one line), and
-`metadata.type` (`feedback` for corrections/guidance, `project` for ongoing
-context, `reference` for pointers). For feedback entries include **Why:** and
-**How to apply:** lines. Then add a one-line pointer in `MEMORY.md`.
+Run `/learn`. It puts each lesson in the place where it fires: a check or hook
+first, then the owning skill, the repo's docs or auto-memory. Link each lesson
+to the post-mortem doc for the full story.
 
 Also check for outdated memories: if the task invalidated previous
 assumptions, update or delete the stale entries.
 
-### 5. Capture cross-project lessons
-
-For lessons that apply ACROSS projects (porting mistakes, verification
-failures, debugging anti-patterns, architectural insights):
-
-- When the user asks to remember it, capture it with the ai-memory
-  durable-page flow. Otherwise, use the `/learn` skill, which puts each lesson
-  in the place where it fires.
-
-Only truly general lessons go here — project-specific knowledge stays in
-AGENTS.md and auto-memory.
-
-### 6. Close the ledger
+### 4. Close the ledger
 
 If the project uses the agentic workflow ledger, append the completion entry
 to `.localdev/workflow/done.md` (canonical `## YYYY-MM-DD HH:MM — <title>`
 format) with a link to the post-mortem doc, and absorb + delete any handoff
 for the task.
 
-### 7. Publish for visibility (draft first)
+### 5. Publish for visibility (draft first)
 
 A post-mortem that dies in `docs/` is invisible. Turn it into artifacts
 people see. Other people read what you publish, so send or publish nothing until the user approves
 the exact draft first:
 
 - **Internal write-up**: offer to create a Confluence page from the
-  post-mortem (Atlassian MCP, `createConfluencePage`). Ask which space, or
+  post-mortem (Atlassian MCP, `createConfluenceContent`). Ask which space, or
   reuse the space from a previous run. Link it from the done.md entry.
-  If an `updateConfluencePage` call **times out, re-read the page before
+  If an `updateConfluenceContent` call **times out, re-read the page before
   retrying**. The write usually applies despite the timeout, and a blind
   retry creates a needless version. For a long page or one with images, use
   REST, because the MCP body passes through the context: `POST
@@ -166,7 +125,7 @@ the exact draft first:
   what happened, impact, one key lesson, link to the full doc. Run it through
   the tone rules. Before offering to send it yourself, check the target
   profile is writable (`rocket-cli --profile <name> send` refuses on a
-  read-only profile such as `work`); if it is not, hand the exact text to
+  read-only profile; `rocket-cli profiles` shows which ones are); if it is not, hand the exact text to
   the user to paste and say so — do not present it as sent.
 - **Public blog** (optional): if the story generalizes beyond the company,
   offer a handoff to the `blog-post` skill, which strips private/proprietary
@@ -181,9 +140,7 @@ Before finishing, verify:
 - [ ] Post-mortem covers ALL attempts, not just the successful one
 - [ ] Each failed attempt has a specific root cause, not just "it didn't work"
 - [ ] Impact section states observable effects only (or was consciously skipped)
-- [ ] Rules in AGENTS.md are actionable imperatives, not vague advice
-- [ ] Memory files use the frontmatter format and are linked from MEMORY.md
-- [ ] Cross-project lessons captured (ai-memory or /learn) — general ones only
+- [ ] `/learn` ran, and stale memories are updated or deleted
 - [ ] done.md entry appended (if the project uses the ledger)
 - [ ] Tone check passed per `shared/tone.md`: grep ran, every hit reviewed,
       no customer names, no external tracker IDs, no invented numbers
@@ -209,4 +166,4 @@ Before finishing, verify:
 - **Publishing internals externally**: the blog handoff strips proprietary
   detail; never paste the internal doc into a public artifact as-is.
 - **Auto-sending**: distribution is draft → user approves → user (or approved
-  tool call) sends. No exceptions.
+  tool call) sends, because a sent message cannot be taken back.
