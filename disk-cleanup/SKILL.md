@@ -12,16 +12,21 @@ Use these steps. Do not search old transcripts for the method.
 ## Rules
 
 - Measure free space with `df -h /System/Volumes/Data` at the start, after
-  each step and at the end. Report the `df` numbers, not the sum of `du`.
+  each step, at the end and at the start of each later round. Other
+  processes also change it. Report the `df` numbers, not the sum of `du`.
 - Delete without asking only data that a tool makes again by itself: package
   manager caches, build caches, `~/Library/Caches`, old agent session logs.
 - Ask before you delete anything else. Ask once, as one list with sizes.
-  Examples: `~/Downloads`, chat app media (WhatsApp, Telegram), repos, VM
+  Examples: `~/Downloads`, chat app media (WhatsApp, Telegram), repos, the
+  clones that mosdat leaves in `~/projects` (one for each PR it builds), VM
   images, ML model caches (slow to download again).
 - Move user files to the Trash (`mv` into `~/.Trash`). Do not `rm` them. The
-  user empties the Trash.
+  user empties the Trash. This frees no space until then, so report it
+  separately from the space that is free now.
 - Never delete a git worktree or clone with uncommitted changes or unpushed
-  commits. Use the `worktree-gc` skill for worktrees.
+  commits. Use the `worktree-gc` skill for worktrees. For a clone, all three
+  must print nothing: `git status --porcelain`, `git stash list` and
+  `git log --oneline HEAD --branches --not --remotes`.
 - Before you delete inside an app's data folder, quit the app. Delete only
   media files, never the app's database.
 
@@ -29,8 +34,9 @@ Use these steps. Do not search old transcripts for the method.
 
 1. **Measure.** Run `$D/survey.sh`. It prints `df` and the size of each known
    large spot, and each `du` has a time limit (`SURVEY_LIMIT`, default 60 s).
-   It took 2 min on this machine, so run it in the background. A `timeout`
-   line means the folder is large: measure its subfolders. Do not run a full `du ~`
+   Run it in the background. A `timeout` line means the folder is large:
+   measure its subfolders. A `blocked` line means that macOS does not let the
+   terminal read the folder: ask the user to check it. Do not run a full `du ~`
    in the foreground: it takes more than 10 minutes on this machine. Run
    it in the background if the survey does not explain the used space.
 2. **Caches (no ask).** Use the tool's own clean command first:
@@ -38,13 +44,17 @@ Use these steps. Do not search old transcripts for the method.
    `brew cleanup -s --prune=all`, `uv cache clean --force`
    (without `--force`, uv fails while a uv process runs), `pip cache purge`,
    `pnpm store prune`. Then delete the contents of `~/Library/Caches/*` and
-   `~/Library/Developer/Xcode/DerivedData/*`. Delete `~/.cache/*`, but keep
-   `huggingface`, `torch`, `whisper` and other model caches. Also delete the
+   `~/Library/Developer/Xcode/DerivedData/*`. List `~/.cache` with sizes
+   before you delete in it. Keep model caches (`huggingface`, `torch`,
+   `whisper`), runtimes (`codex-runtimes`) and anything you do not know. Also delete the
    Electron, Playwright and Puppeteer download caches. Delete `node_modules`,
    `app/` and `dist/` in worktrees older than 14 days.
    `shared/worktree-deps.sh` gives a worktree its `node_modules` again in about 1 s.
-   When the shell sets `YARN_ENABLE_GLOBAL_CACHE=true`, delete each checkout's
-   `.yarn/cache`. Yarn does not read it then. On 2026-12-10 these folders held
+   Run `$D/clean-rebuildable.sh` (`-n` only lists). It deletes the `npx`
+   packages that no process uses, because `npm cache clean` leaves them. When
+   the shell sets `YARN_ENABLE_GLOBAL_CACHE=true`, it also deletes each
+   checkout's `.yarn/cache`, which yarn does not read then. It keeps a cache
+   that git does not ignore or that Plug'n'Play uses. On 2026-12-10 these folders held
    19 GB in 95 Rocket.Chat.Electron checkouts. `du` counts each APFS clone at
    full size, so a cloned `node_modules` looks large and frees almost nothing.
 3. **Agent data (no ask).** Delete `~/.codex/sessions` and `~/.grok/sessions`

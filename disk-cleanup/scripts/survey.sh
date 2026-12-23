@@ -7,7 +7,8 @@ LIMIT=${SURVEY_LIMIT:-60}
 size() {
   local p=$1 out
   [ -e "$p" ] || return 0
-  out=$( (command du -sk "$p" 2>/dev/null & pid=$!; (sleep "$LIMIT"; kill "$pid" 2>/dev/null) & w=$!; wait "$pid" 2>/dev/null; kill "$w" 2>/dev/null) | cut -f1)
+  if ! ls "$p" >/dev/null 2>&1; then printf "%8s      %s\n" "blocked" "$p"; return 0; fi
+  out=$( (command du -sk "$p" 2>/dev/null & pid=$!; (sleep "$LIMIT"; kill "$pid" 2>/dev/null) >/dev/null & w=$!; wait "$pid" 2>/dev/null; kill "$w" 2>/dev/null) | cut -f1)
   if [ -n "$out" ]; then
     awk -v k="$out" -v p="$p" 'BEGIN { printf "%8.1f GiB  %s\n", k/1048576, p }'
   else
@@ -31,7 +32,7 @@ echo "== docker and VMs"
 for p in ~/Library/Containers/com.docker.docker ~/.rd ~/Library/Application\ Support/rancher-desktop ~/.colima; do size "$p" & done; wait
 
 echo "== user data (ask first)"
-for p in ~/Downloads ~/Desktop ~/Movies ~/Github ~/.Trash \
+for p in ~/Downloads ~/Desktop ~/Movies ~/Github ~/projects ~/.Trash \
   ~/Library/Group\ Containers/group.net.whatsapp.WhatsApp.shared \
   ~/Library/Group\ Containers/6N38VWS5BX.ru.keepcoder.Telegram; do size "$p" & done; wait
 
