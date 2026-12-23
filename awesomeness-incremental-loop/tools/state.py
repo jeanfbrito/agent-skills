@@ -14,6 +14,7 @@ Usage:
                 [--commit SHA] [--status "partial -> matches"] [--progress "0.31 -> 0.12" | none]
                 [--next "next step"] [--achieved yes|no]
       KIND: pick predict try see keep revert commit step-back blocked end ack
+      the first try of a cycle takes --docs "<Context7 library ID>: <fact>" or --docs "none: <reason>"
       blocked may use --blocker human when only a human verdict can unblock it
       pick takes --row, --mode gap|coverage|unblock|beyond|step-back|critic|review|waiting,
       and --why "<what a user will notice>" --target "<product outcome>" --check "<real-artifact test>"
@@ -1008,7 +1009,7 @@ def short(e):
         bits.append(" ".join(f"{k}={v}" for k, v in e["metrics"].items())[:80])
     if e.get("files"):
         bits.append(", ".join(os.path.basename(f) for f in e["files"])[:80])
-    for k in ("status", "progress", "achieved", "commit", "next"):
+    for k in ("docs", "status", "progress", "achieved", "commit", "next"):
         if e.get(k):
             bits.append(f"{k}: {e[k]}"[:90])
     return " | ".join(b for b in bits if b)
@@ -1408,6 +1409,12 @@ def note(a):
             print("REFUSED: no open cycle. Start one with `note pick --row ROW \"the item\"`.")
             return 2
         cycle, row = oc[0], a.row or oc[1]
+        docs = (getattr(a, "docs", None) or "").strip()
+        if kind == "try" and re.fullmatch(r"(none)?\W*", docs, re.I) and not any(e.get("docs") for e in oc[2]):
+            print('REFUSED: read the Context7 docs before the first try of a cycle, then record them: '
+                  '--docs "<library ID>: <fact that the change uses>", or --docs "none: <why no external API is used>". '
+                  'No Context7 tool: npx -y ctx7 library "<name>" "<question>" (references/helpers.md).')
+            return 2
     if kind == "end" and oc and any(e.get("target") for e in oc[2]) and getattr(a, "achieved", None) not in ("yes", "no"):
         print("REFUSED: an armed cycle end needs --achieved yes|no from its stated acceptance check. "
               "A changed metric or a new probe is not proof that the goal was met.")
@@ -1445,6 +1452,7 @@ def note(a):
                  ("drift", a.drift.strip().lower() if kind == "ack" and a.drift else None),
                  ("decision", ",".join(s.strip().lower() for s in a.decision.split(","))
                   if kind == "ack" and getattr(a, "decision", None) else None),
+                 ("docs", (getattr(a, "docs", None) or "").strip()),
                  ("status", a.status), ("progress", a.progress), ("next", a.next),
                  ("achieved", getattr(a, "achieved", None) if kind == "end" else None)):
         if v:
@@ -1810,6 +1818,7 @@ def main():
     ap.add_argument("--why", help="for pick: the effect a user of this project will notice (required for work modes)")
     ap.add_argument("--target", help="for a work pick: the measurable product change intended this cycle")
     ap.add_argument("--check", help="for a pick: the real-artifact acceptance check")
+    ap.add_argument("--docs", help="for the first try of a cycle: the Context7 library ID and fact, or 'none: <reason>'")
     ap.add_argument("--achieved", choices=["yes", "no"], help="for end: whether the armed goal passed its check")
     ap.add_argument("--drift", help="for ack: the commit whose check change you reviewed")
     ap.add_argument("--decision", help="for ack: commit(s), comma-separated, that touch a contract surface and decide nothing new")

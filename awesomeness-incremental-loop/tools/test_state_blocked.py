@@ -177,5 +177,28 @@ class BlockedCycleTest(unittest.TestCase):
         self.assertNotIn("WAITING:", self.brief(entries))
 
 
+    def test_first_try_needs_the_docs_that_the_cycle_read(self):
+        """Catches code written from memory of an API: the first try records the Context7 docs, later ones need not."""
+        def try_note(docs=None):
+            args = SimpleNamespace(**vars(self.args), rest=["try", "build it"], row=None, metric=None, file=None,
+                                   commit=None, mode=None, why=None, blocker=None, drift=None, status=None,
+                                   progress=None, next=None, docs=docs)
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                return state.note(args), out.getvalue()
+
+        self.brief([{"cycle": 1, "kind": "pick", "row": "Door routing", "mode": "gap"}])
+        for empty in (None, "  ", "none", "None: "):
+            code, text = try_note(empty)
+            self.assertEqual(code, 2)
+            self.assertIn("--docs", text)
+        self.assertEqual(try_note("/mrdoob/three.js r180: needsUpdate")[0], 0)
+        self.assertEqual(try_note()[0], 0)
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            state.brief(self.args)
+        self.assertIn("docs: /mrdoob/three.js", out.getvalue())
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -38,7 +38,8 @@ The session is the **orchestrator**. It does no cycle work itself:
    not use a role that has its own model. `state.py arm` prints this rule as
    its `SPAWN:` line before each cycle. A `Cycle model:` line in a journal is
    out of date (lesson 42).
-2. Wait for it to end. Read only its last line, the status line.
+2. While it runs, start the scouts for the next rows (`references/helpers.md`).
+   Then wait for the cycle to end. Read only its last line, the status line.
 3. Print that status line for the human. Run `state.py brief` again. Spawn the
    next new subagent unless the loop is paused or waiting.
    When the human says finish this cycle and stop, do
@@ -54,7 +55,7 @@ Rules:
   "do not retry" notes to it. The subagent reads them from the trail
   (`state.py brief`). A plan change from the human goes in the journal as a
   human priority.
-- **One cycle at a time.** Spawn the next subagent only after the last one
+- **One cycle at a time in each lane.** Spawn the next subagent only after the last one
   ends. The cycle lock also refuses a second cycle.
 - **A lock left behind.** The next cycle subagent of this session takes the
   lock back by itself, and continues the open cycle from the trail. Use
@@ -88,8 +89,9 @@ Rules:
   before the next cycle. The wait process sees project files, not chat.
 - **Waiting.** If the harness wakes the session when a background subagent
   ends (Grok and Claude Code do), spawn it in the background and end the
-  turn. The completion message starts the next turn: spawn the next cycle
-  then. If the harness does not wake the session, wait for the subagent in
+  turn. The completion message of the cycle subagent starts the next turn:
+  spawn the next cycle then. When a scout ends, do nothing and end the turn. Its
+  cycle still runs, and a second subagent would take the lock of that cycle. If the harness does not wake the session, wait for the subagent in
   the same turn and do not end the turn.
 - **Ask the decisions.** When a human message arrives and
   `docs/awesomeness-loop-decisions.md` has `open` entries, ask them before
@@ -114,9 +116,12 @@ Rules:
   4. Find each `Stop doing` line, `held` row or frozen ask that the new ask
      contradicts. Delete it, or reword it so that it permits the ask. A stale stop
      line beats a card: a cycle reads the Direction first and skips the ask.
+  With lanes, make steps 2 to 4 in the journal of the one lane that takes the
+  row, between two cycles of that lane, and commit it there. A lane does not
+  read the parent's journal.
   The human is the authority, so the new ask wins over the old line.
-- **Lanes.** When the human asks for full cycles in parallel, fork lanes:
-  each lane is this loop in its own worktree (`references/lanes.md`).
+- **Lanes.** After the first cycle, fork 2 lanes when `references/lanes.md`,
+  "When", allows it: each lane is this loop in its own worktree.
 - **Side tracks.** The human can ask for more speed ("fan out", "do all we
   can"). Then the orchestrator can run side tracks beside the serial cycles.
   Researchers take rows that need cited numbers. Builders work in their own
@@ -170,11 +175,15 @@ Rules:
 - **Stop for the day.** When the human says "finish what is open" or "stop":
   1. Do not spawn the next cycle. Let the running cycle end, and print its
      status line.
-  2. Run `state.py pause`. It prints the `LOCK` line. Continue only at
-     `LOCK: free`.
-  3. Stop the dev servers and delete the worktrees that the orchestrator
-     started. Keep the patch of each option that is not ported yet.
-  4. Report what the loop committed, what it did not push, and the next item. The
+  2. Run `state.py pause`. It prints the `LOCK` line, and a `LANE` line for
+     each lane. Continue only when each one is `free`. Stop the scouts.
+  3. With lanes in `loop-branch` mode, run the gate and merge the product
+     commits of each lane (`references/lanes.md`).
+  4. Stop the dev servers and delete the worktrees that the orchestrator
+     started. Keep the patch of each option that is not ported yet. Do not
+     delete a lane worktree by hand, because its trail goes with it. Keep it for
+     `resume`, or use `lanes.py retire`.
+  5. Report the branch of each lane, what the loop committed, what it did not push, and the next item. The
      human starts the loop again with `state.py resume`.
 
 ## A harness with no subagents

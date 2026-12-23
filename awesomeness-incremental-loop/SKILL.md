@@ -1,7 +1,7 @@
 ---
 name: awesomeness-incremental-loop
 description: Runs a continuous improvement loop that closes gaps between a project and the reference material in its docs. Each cycle runs as a new subagent, picks the most important open gap from the journal, builds and checks the smallest change, commits it, and records it in a trail. Use for /awesomeness-incremental-loop, when the user asks to run the awesomeness loop, to find what is missing versus the references, to keep improving until stopped, or to finish the open cycle and stop.
-argument-hint: "[optional: focus area] [optional: --no-commit] [optional: --reference NAME]"
+argument-hint: "[optional: focus area] [optional: --no-commit] [optional: --reference NAME] [optional: --lanes N, 1 for no lanes]"
 ---
 
 # Awesomeness Incremental Loop
@@ -38,6 +38,8 @@ Every dimension starts at its smallest useful size. It grows one step only
 when the current step is stable: its checks pass on two runs in a row, and no
 new invariant breaks. Small is about scope. Small is not a reason to keep an
 approach that cannot reach the reference (`references/signals.md`, "Step back").
+Small is not a limit on helpers: each step fans out to every independent part,
+from the first cycle (`references/helpers.md`).
 
 | Dimension | Start | Grow to |
 | --- | --- | --- |
@@ -45,8 +47,7 @@ approach that cannot reach the reference (`references/signals.md`, "Step back").
 | Rates | 30 or 60 fps, physics at the same rate | More only on proof (`senses/metrics.md`) |
 | Views | The one view that the item needs | More angles for 3D (`senses/3d-views.md`) |
 | Checks | The focused senses | Wider gates, then the critic gate |
-| Builders | One | At most 3 in parallel |
-| Lanes | One loop | 2, then 3, only when the human asks (`references/lanes.md`) |
+| Lanes | One loop | 2 after the first cycle, then 3, when the rows allow it (`references/lanes.md`, "When") |
 | Reference | The bar the project can reach | A harder bar when ours wins |
 | Senses, invariants, report | The few that the item needs | More as blockers and complaints show gaps |
 
@@ -59,6 +60,7 @@ Files are in `~/Github/agent-skills/awesomeness-incremental-loop/`:
 | `tools/lanes.py`, `references/lanes.md` | Lanes: forks of this loop that run at the same time, each in its own worktree. `add`, `arm` (one lane for each row), `gate` (the merge check) |
 | `tools/report.py` | Builds the HTML report and `report-data.json`. Each note runs it |
 | `references/drivers.md` | The orchestrator, and what to do on a harness with no subagents |
+| `references/helpers.md` | agentic-workflow, the fan-out inside a cycle, the scouts, and Context7 with its install fix |
 | `references/fire-prompt.md` | The fixed prompt that each cycle subagent gets |
 | `references/review-prompt.md` | The sense-check review every 3 cycles: is the loop making the project better for its users? |
 | `references/checks.md`, `critic-brief.md` | The check ladder and the blind critic |
@@ -82,7 +84,9 @@ the files that the loop changed.
 
 1. **Read the project rules**: `AGENTS.md`, `CLAUDE.md`, project memory. If
    a project rule and this skill disagree, the project rule wins. Read
-   `references/lessons.md` and `references/checks.md`.
+   `references/lessons.md` and `references/checks.md`. Load the
+   `agentic-workflow` skill and read `references/helpers.md`. Make one real
+   Context7 call. If the tool is missing, install it as that file says.
 2. **Journal**: `docs/awesomeness-loop.md`. If it is missing, create it from
    the journal template. If it has old columns, add the template's new
    sections and columns. Keep the rows.
@@ -113,6 +117,7 @@ the files that the loop changed.
    all commits go on the loop branch. When the project rules ask for one
    worktree and one PR for each task, the mode is `pr-per-task`. Write the
    mode in the journal's Setup section.
+   Write a `--lanes N` argument there too, as `- Lanes: <N>, human`.
    The loop needs a GitNexus index of its checkout. `S lock` refuses every
    cycle when the `gitnexus` CLI is missing. Otherwise, it brings the index
    to HEAD at each cycle start, and each `commit` note does the same for the
@@ -130,6 +135,9 @@ the files that the loop changed.
    runs on the model of this session, the one that the human chose. When the human says finish this cycle and stop, finish the open cycle, print the report path, and do not spawn the next one. When the human asks for a report, or stops the loop after a milestone, write the feature report and the process retrospective from `references/final-reports.md`, as two separate documents. The feature report starts with the decisions to validate. The orchestrator does no cycle work itself, so its
    context stays small. Each subagent starts new and reads its state from
    the trail, so no cycle carries the history of the cycles before it.
+   After the first cycle ends, fork 2 lanes when `references/lanes.md`, "When",
+   allows it. Tell the human in one line how many lanes run, and that
+   `--lanes 1` keeps one.
    A journal line, a memory or an old note that says to start `drive.sh` or a
    scheduler is out of date. It is not a project rule. Delete it, and run the
    loop in this session.
@@ -149,7 +157,8 @@ files and the numbers it produced. The form is
 `blocked`, `end`, and `ack` (a reviewed sense drift, or a contract commit
 that decides nothing new).
 
-1. **Lock and read.** The orchestrator sets this cycle's goal with `S arm`
+1. **Lock and read.** Load the `agentic-workflow` skill and read
+   `references/helpers.md`. The orchestrator sets this cycle's goal with `S arm`
    before it starts the subagent. Run `S lock`. It knows your agent session.
    After a context compaction, it gives your session its lock back. It also takes
    over the lock of a session that has ended. Exit 2 means that the machine
@@ -202,7 +211,10 @@ that decides nothing new).
    with `low value: <reason>` and pick another. The mode is
    `gap` for normal work, or the step that a signal named: `step-back`,
    `critic`, `coverage`, `unblock`, `beyond`, `waiting`.
-3. **Write the acceptance check and the prediction.** Name the done-when
+3. **Read the docs, then write the acceptance check and the prediction.**
+   Read the scout file of the row, if there is one. Start the finders and
+   researchers together. Read the Context7 docs of each library that the
+   change uses (`references/helpers.md`). Name the done-when
    metric, its value now, and the value that you expect after this step.
    Note: `predict`, with the current value as `--metric`.
    For a cost or speed row, the `predict` note names the largest sub-part and
@@ -225,12 +237,15 @@ that decides nothing new).
 6. **Build** the smallest change that moves the done-when metric. In
    `pr-per-task` mode, build it in the item's own task worktree, never on the
    loop branch (`references/shipping.md`). Drive the
-   cause, not the visible output (lesson 11). Fan out at most 3 builders. The
-   harness or the project decides who builds. Note: `try`, one per attempt.
+   cause, not the visible output (lesson 11). Start one builder for each part
+   that has its own files, all at the same time (`references/helpers.md`). A
+   project rule on who builds wins. Note: `try`, one per attempt. The first one
+   carries `--docs "<library ID>: <fact>"`, or `--docs "none: <reason>"`.
 7. **Self-check (level 0)** on the real artifact. A builder's report is not
    proof. Read the invariant breaks first (`senses/invariants.md`). Look once
    at the frame or the gizmo view behind each new PASS. For 3D, use two angles
    (`senses/3d-views.md`). Run only the checks that the change can affect.
+   Run checks that share no state at the same time.
    Note: `see`, one per capture or measure, with `--file` and `--metric`.
 8. **Decide.** Note: `keep` or `revert` with the reason, and `commit` with
    `--commit <sha>` after each commit. A revert note is what later runs do not retry.

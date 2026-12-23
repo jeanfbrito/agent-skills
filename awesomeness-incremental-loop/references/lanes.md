@@ -13,10 +13,26 @@ do not change. `tools/lanes.py` adds only what the lanes share:
 | The brake | `state.py pause --project <parent>` stops every lane: `lock`, `arm` and `pick` read `lane.json` |
 | The merge check | `lanes.py gate`: text conflicts, files that both sides change, and files that call or import each other (the GitNexus index of each side's worktree) |
 
-Use lanes only when the human asks for more speed with full cycles. They cost
-one cycle on the session model for each lane, so the cost grows with the
-number of lanes. Do not use lanes when most rows need the one live app (a game
-editor, a single dev server). The lanes then wait for each other.
+## When
+
+Lanes are the default. Run the first cycle in the parent: it clears the
+chores, which a fork refuses. Then fork 2 lanes when all of these hold:
+
+- Two or more open rows change different product files, and at most one of
+  them needs the one live app (a game editor, a single dev server).
+- The harness runs background subagents.
+- The loop commits. `--no-commit` has nothing to fork or merge.
+- No uncommitted change of the human touches those rows. A lane starts from
+  HEAD, so it does not see that change.
+- The machine has the disk space for one more worktree and its dependencies.
+
+When `lanes.py add` refuses because of chores, run one more parent cycle, then
+try again. When a condition does not hold, run one loop. Write `- Lanes: 1 (<reason>)` in the journal Setup, and look
+again at each review cycle. The human can set the number: `--lanes N`, or
+`- Lanes: <N>, human` in Setup. That number wins, and `1` means no lanes.
+
+Each lane runs its cycles on the session model, so the cost grows with the
+number of lanes. Tell the human the number when you fork.
 
 ## Fork
 
