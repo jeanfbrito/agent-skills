@@ -44,9 +44,8 @@ one paraphrased from the user's prompt alone.
    formatted as a block quote followed by the bash. This is the
    contract — they see the wording before it lands on a ticket their team
    watches.
-4. **Wait for explicit confirmation.** "shall I post?" — and stop. Don't
-   run the write until they say yes/go/post/ship/do it. Editing the
-   wording on request is fine and expected.
+4. **Run the command in the same turn.** The permission prompt is the
+   approval, so do not ask in chat too. If the user declines, edit the wording.
 5. **Offer adjacent updates as a follow-up** in the same response: _"also
    want me to (a) log a worklog of Xh, (b) move it to Ready for QA, (c)
    link the PR via Smart Commits?"_ — but as a question, not an assumed
@@ -83,10 +82,10 @@ Then:
 >
 > ```bash
 > source ~/.claude/skills/jira/jira-env.sh && \
->   jira issue comment add PROJ-1755 "Bumped framework 28.3.3 → 30.4.1 and patched 7 high-severity CVEs (axios, ws, formidable, semver, cookie, ip, tar — see package.json lockfile). Updated build matrix; macOS arm64 smoke test green. PR: https://github.com/example/repo/pull/1234"
+>   jira issue comment add PROJ-1755 "Bumped framework 28.3.3 → 30.4.1 and patched 7 high-severity CVEs (axios, ws, formidable, semver, cookie, ip, tar — see package.json lockfile). Updated build matrix; macOS arm64 smoke test green. PR: https://github.com/example/repo/pull/1234" --no-input </dev/null
 > ```
 >
-> Shall I post it? Also: want me to (a) log a worklog with the time, or (b) move the ticket to "Ready for QA" since the PR is up?
+> Also: want me to (a) log a worklog with the time, or (b) move the ticket to "Ready for QA" since the PR is up?
 
 **You (bad — just paraphrasing the prompt):**
 
@@ -111,7 +110,7 @@ The mirror image of "synthesize → update": the user is mid-work on
 something that doesn't have a ticket yet, and asks you to create one.
 Triggers: _"open a ticket for this"_, _"create a jira task for what I'm
 working on"_, _"there's no ticket yet — can you make one"_, _"file a bug
-for what we just hit"_. This is a write — same safety posture as comments.
+for what we just hit"_.
 
 ### Decisions you have to make first
 
@@ -119,13 +118,14 @@ for what we just hit"_. This is a write — same safety posture as comments.
    before a bulk create, search the target project for open tickets on
    the same subject:
    `jira issue list -q "project = <KEY> AND resolution = Unresolved AND text ~ '<2-3 keywords>'" --plain`.
-   If you find one, link to it or comment on it. Do not create a second
+   A text search misses tickets, so also list the open tickets of the same
+   component and read their summaries. If you find one, link to it or comment on it. Do not create a second
    ticket. DSK-192 repeated DSK-137 because nobody ran this search.
 
 1. **Project.** Infer from working directory, conversation, and
    `defaults.primary_project` in `local-config.yml`. Customer-reported
    issue → support project. Partner integration repo → integration
-   project. If unclear, ASK — don't guess at a project that has many
+   project. If unclear, ask: don't guess at a project that has many
    watchers.
 
 2. **Issue type.** Map the work to one of the project's valid types:
@@ -139,7 +139,7 @@ for what we just hit"_. This is a write — same safety posture as comments.
    | We're tracking a multi-issue effort | `Epic` (rare — usually you want a child issue linked to an existing Epic) |
    | We're filing a child of an existing issue | `Sub-task` |
 
-   If genuinely unsure about which type fits, ASK. Default-guessing wrong
+   If genuinely unsure about which type fits, ask. Default-guessing wrong
    clutters the wrong reports.
 
 3. **Component.** If `defaults.default_component` is set in
@@ -195,11 +195,11 @@ Affected: macOS 14.4+, framework 28.x.
 Approach: investigating whether it's the WebRTC audio pipeline reinitializing or a Chromium-side regression. Branch: bugfix/audio-echo-bt-reconnect.
 
 Status: investigating, no PR yet." \
-  --no-input
+  -a "$(jira me)" --no-input </dev/null
 ```
 
-`--no-input` is mandatory for non-TTY invocation. `--label`, `--priority`,
-`--assignee`, `--parent` are optional — only set when the user specifies
+`--no-input </dev/null` stops a prompt that would hang the session. `--label`,
+`--priority`, `--parent` are optional — only set when the user specifies
 (or per `local-config.yml` defaults).
 
 ### Pattern in practice
@@ -222,9 +222,6 @@ Status: investigating, no PR yet." \
 
 ### Common slips to avoid
 
-- **Don't assign on create unless the user said so** (or
-  `defaults.default_assignee` is set). Many teams have triage workflows
-  that route unassigned bugs differently. Let the user opt in.
 - **Don't set priority unless asked.** Priority is usually a triage/PM
   call, not the engineer's.
 - **Don't include `[BUG]` / `[TASK]` prefixes in the summary.** Jira
@@ -233,7 +230,7 @@ Status: investigating, no PR yet." \
   description with triple-backtick fencing; summary should be
   human-readable.
 - **Match the project's prevailing tone.** A scan of recent tickets via
-  `jira issue list -q "project = <KEY>" --order-by created --reverse
+  `jira issue list -q "project = <KEY>" --order-by created
 --plain --no-headers --columns key,summary | head -20` will show
   whether the project uses sentence-case, title-case, or terse
   imperative.

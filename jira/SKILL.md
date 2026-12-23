@@ -68,8 +68,8 @@ and rerun `setup.sh` (details:
   "ticket / issue / bug" without a key.
 - `defaults.default_component` — pass `--component <value>` when creating
   in the primary project.
-- `defaults.default_assignee` — assign on creation only when set (or the
-  user says so); never assume otherwise.
+- `defaults.default_assignee` — the assignee of a new ticket. When it is
+  empty, assign the ticket to the user (`-a "$(jira me)"`).
 - `defaults.watch_jql` / `watch_projects` — tickets in another project
   that belong in the primary one (for example, Desktop tickets that others
   still file in CORE). `jira-mine` and good-morning list them under
@@ -109,7 +109,8 @@ project>` into every query unless the `-q` string itself mentions `project`.
 For "what's on my plate" / "my open tickets" / anything cross-project, add
 `project is not EMPTY` (always true) to the JQL so nothing gets hidden —
 support escalations assigned to the user (e.g. SUP tickets) otherwise never
-show up. Sorting: use `--order-by <field>` (`--reverse` flips it); an
+show up. Sorting: use `--order-by <field>`. It puts the newest or
+highest first, and `--reverse` puts the oldest or lowest first; an
 `ORDER BY` inside `-q` returns a 400. The skill ships this as a script:
 
 ```bash
@@ -148,7 +149,7 @@ paragraph and a heading follows it, jira-cli can merge them into one line
 transition):
 
 ```bash
-jira issue move <KEY> "In Progress"
+jira issue move <KEY> "In Progress" </dev/null
 ```
 
 **Comment** (draft-first — see below). Always pass `--no-input`; without it
@@ -218,17 +219,20 @@ until the helper's poll says so.
 ## Simple writes run, complex writes ask
 
 **Simple writes run directly** when the user asks for the work. Report
-what you ran and the result. These are simple writes:
+what you ran and the result. Do not ask in chat first. `jira-link-pr` is also
+simple: its title edit, move and link are what the user asked for.
+These are simple writes:
 - Create one ticket, assigned to the user.
 - Move a ticket to another status.
 - Assign a ticket, or add a worklog.
 - Link a PR or another ticket.
 
-**Complex writes ask first.** Show the exact fields (summary, body or
-comment text, target, command), ask "shall I run this?", and wait for an
-explicit yes. These are complex writes:
-- A comment. Other people read it.
-- An edit that rewrites a summary or a description.
+**Text that other people read is shown first.** For a comment, or an edit
+that rewrites a summary or a description, print the exact target and text,
+then run the command in the same turn. The permission prompt is the approval.
+
+**Complex writes ask in chat first.** Show the exact fields and the command,
+and wait for a yes. One yes covers the whole list. These are complex writes:
 - A write that touches more than one ticket.
 - A move to another project, or a delete.
 - A ticket in a project that the user does not work in.

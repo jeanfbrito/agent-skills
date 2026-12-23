@@ -9,7 +9,7 @@ Pass any of these to `jira issue list -q '...'`:
 
 ```jql
 # My open work, freshest first
-# (use --order-by updated --reverse on the command line, not ORDER BY in JQL)
+# (use --order-by updated on the command line, not ORDER BY in JQL)
 assignee = currentUser() AND resolution = Unresolved
 
 # What I'm doing in the active sprint
@@ -40,11 +40,11 @@ passed via `-q` (`Error in the JQL Query: Expecting ',' but got 'ORDER'`).
 Use the dedicated flags instead:
 
 ```bash
-jira issue list -q "project = <KEY>" --order-by created --reverse
+jira issue list -q "project = <KEY>" --order-by created
 ```
 
 Drop `ORDER BY ...` from the JQL string entirely; pass it as `--order-by
-<field> [--reverse]` next to the query.
+<field>` next to the query. The newest or highest comes first; `--reverse` flips it.
 
 ## Output discipline
 
@@ -55,26 +55,18 @@ Drop `ORDER BY ...` from the JQL string entirely; pass it as `--order-by
 | Pick specific columns               | `--plain --no-headers --columns key,summary,status,assignee` |
 | Get raw JSON for further processing | `--raw`                                                      |
 | CSV for spreadsheet export          | `--csv`                                                      |
-| Fixed pagination                    | `--paginate 1:N` (page:size)                                 |
+| Limit the number of rows            | `--paginate N` (max 100, no second page)                     |
 
 ## "What am I working on" — the full display rules
 
-The default view is a **cross-project, priority-sorted** list excluding
-terminal statuses (Done, Mitigated, Parking Lot, Cancelled). This is what
-the user expects when they ask "what's open for me":
-
-```bash
-# Step 1: fetch all open tickets across all projects
-jira issue list -q "assignee = currentUser() AND resolution = Unresolved AND status NOT IN ('Done', 'Mitigated', 'Parking Lot', 'Cancelled')" \
-  --order-by priority --reverse --plain --columns key,summary,status,priority
-
-# Step 2: present as a single table sorted by priority (Highest → Unprioritized), grouped visually
-```
+Run `~/.claude/skills/jira/jira-mine`. It lists the open tickets of all
+projects, priority projects first, then the rest by priority.
 
 Display rules:
 
 - **Exclude** tickets with status: Done, Mitigated, Parking Lot, Cancelled
-- **Sort by priority**: Highest → High → Medium → Low → Lowest → Unprioritized
+- **Keep the priority projects in their own block at the top**
+- **Sort the rest by priority**: Highest → High → Medium → Low → Lowest → Unprioritized
 - **Include project column** (infer from key prefix) so cross-project view is clear
 - **Show status column** — the user wants to see To Do vs Ready for Dev vs Specifying etc.
 - Present as a markdown table with columns: Priority, Key, Project, Summary, Status

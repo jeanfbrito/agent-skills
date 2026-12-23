@@ -150,10 +150,10 @@ Offer these in one line after the report. Do them only when the user asks:
 - **Reply drafts** for the Unblock batch. Read
   `~/Github/agent-skills/shared/tone.md` first and apply its rules: real
   facts only, no defensive lead, frame gaps as scope, anonymize customers in
-  public places. Send chat replies through the `rocket-send` skill, which
-  asks for confirmation before each post.
-- **Jira moves**: show the exact transition per ticket and wait for
-  approval.
+  public places. Send chat replies through the `rocket-send` skill. Each
+  post waits for its permission prompt.
+- **Jira moves**: follow the `jira` skill. One move that the user asked for
+  runs directly. Several moves need one approved list.
 - **Start the main focus**: hand off to the `ticket` skill or the project's
   normal flow.
 

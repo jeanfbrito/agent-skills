@@ -17,7 +17,7 @@ Save the keys you actually care about into `local-config.yml` (or just
 remember the conversational mapping). When the user says "the desktop
 one" / "the customer issue" / "the platform bug" without a key, infer the
 project from context (working directory, recent conversation, branch
-name). If you can't tell, ASK — guessing wrong on a write is worse than a
+name). If you can't tell, ask: guessing wrong on a write is worse than a
 one-line clarifying question.
 
 ## Priorities
@@ -65,9 +65,7 @@ and space-sensitive). To enumerate available transitions for a specific
 issue:
 
 ```bash
-jira issue view <KEY> --raw | jq '.fields.status'
-# or
-jira issue move <KEY>   # interactive — shows available transitions
+jira issue move <KEY> "?" </dev/null   # changes nothing: the error lists the available states
 ```
 
 Pin known statuses in `local-config.yml` under `workflow_statuses:` so the
