@@ -30,6 +30,8 @@ Do not draft from memory of the session alone.
   Jira ticket is often a copy of a GitHub issue or a review comment on
   another PR. The Jira text stays internal, but the GitHub links in it are
   public and go in the body (see §3, Related).
+- **Jira key:** take it from the user, the branch name, the commits or the
+  open ledger card. With no key, say so when you show the draft.
 - **Overlapping PRs:** run `~/Github/agent-skills/pr-description/overlap.sh
   origin/<base> [-R owner/repo]` in the checkout. It ranks the open PRs by the share
   of their files that this branch also changes. Near 100% is a duplicate or a
@@ -54,6 +56,8 @@ Do not draft from memory of the session alone.
   `fix: open the window on every launch and log startup window state`.
 - When there is a Jira key, use either `KEY-123 Sentence case summary` or a
   trailing `(KEY-123)`. Put the bare key only, never a link.
+  `RocketChat/Rocket.Chat` forbids Jira keys in titles, so there the key goes
+  only in the body.
 - Version bumps stay terse: `chore: bump version to 4.18.0-alpha.2`.
 
 ## 3. Body: pick the shape by PR type
@@ -75,8 +79,10 @@ for a cross-repo dependency.
 ### Related
 
 End every body that has related work with a `## Related` list. This section
-is not optional when §1 found a related issue or PR.
+is not optional when §1 found a Jira key or a related issue or PR.
 
+- `Task: KEY-123` first, when there is a Jira key. Use the bare key, never a
+  link. A reader finds the task there, and the GitHub for Jira app reads it.
 - `Closes #N` (or `Fixes #N`) for each same-repo issue that the PR resolves.
   Put it on its own line, so GitHub links and closes it on merge.
 - `Owner/Repo#N` with a few words for each source PR, review comment URL,
@@ -161,7 +167,7 @@ Repo and house rules:
 - **Repos are public.** Do not include Jira or Zoho links, ticket text,
   customer names, support conversations, or local tooling notes (GitNexus,
   agent workflows, ledgers, skills, worktrees). A bare Jira key in the title
-  is fine. GitHub issue and PR links are public: keep them, also when you
+  or in the `Task:` line is fine. GitHub issue and PR links are public: keep them, also when you
   found them inside a Jira ticket.
 - **No AI attribution of any kind.** That means no "Generated with Claude
   Code", no session links, and no `Co-Authored-By` naming an AI, even when a
@@ -194,5 +200,8 @@ Repo and house rules:
    On approval, run `gh pr create --base <base> --title "<title>" --body-file -`,
    or `gh pr edit <number> --body-file -`, with the body in a quoted heredoc so
    backticks and `$` survive. Return the PR URL.
-5. Ticket linking, labels and reviewers belong to the caller's workflow, not
-   to this skill.
+5. When there is a Jira key, run
+   `~/.claude/skills/jira/jira-link-pr <KEY> <PR URL>` in the background right
+   after publication, and report what its poll says. Approval of the PR text
+   covers this step.
+6. Labels and reviewers belong to the caller's workflow, not to this skill.

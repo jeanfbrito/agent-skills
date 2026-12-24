@@ -5,10 +5,12 @@
 #
 # Steps, each idempotent:
 #   1. Put the key in the PR title, as a trailing "(KEY)" when it is missing.
-#      The GitHub for Jira app links a PR only when the key is in the branch
-#      name, the PR title or a commit message. A remote link alone does NOT
-#      fill the Development panel. Skipped with --no-title, and always for
-#      RocketChat/Rocket.Chat, whose convention forbids Jira keys in titles.
+#      Skipped with --no-title, and always for RocketChat/Rocket.Chat, whose
+#      convention forbids Jira keys in titles.
+#      Then put "- Task: KEY" in the "## Related" section of the PR body when
+#      the body does not name the key. The GitHub for Jira app reads the key
+#      from the branch name, title, body or commits. A remote link alone does
+#      NOT fill the Development panel.
 #   2. Move the issue to "In Progress" when it is still before that status.
 #   3. Add the PR as a remote link ("fixed by"), unless that URL is linked.
 #   4. Poll the dev-status API until the Development panel lists a PR
@@ -36,19 +38,39 @@ site="$(read_local_config site)"
 auth="$ATLASSIAN_EMAIL:$JIRA_API_TOKEN"
 api() { curl -sS -u "$auth" -H "Content-Type: application/json" "$@"; }
 
-# 1. PR title
+# True when $1 holds the whole key, so that ABC-15 does not match ABC-150.
+has_key() { [[ "$1" =~ (^|[^A-Za-z0-9])"$key"($|[^0-9]) ]]; }
+
+# Reads a PR body on stdin and prints it with the task line in "## Related".
+add_task_line() {
+  awk -v line="- Task: $key" '
+    after && /^[ \t]*\r?$/ { next }
+    after { after = 0; if ($0 !~ /^[-*] /) print "" }
+    { print }
+    !done && /^## Related[ \t]*\r?$/ { print ""; print line; done = after = 1 }
+    END { if (!done) { if (NR) print ""; print "## Related"; print ""; print line } }'
+}
+
+# 1. PR title and body
 read -r url title < <(gh pr view "$pr" ${repo_args[@]+"${repo_args[@]}"} --json url,title -q '.url + " " + .title')
 branch="$(gh pr view "$pr" ${repo_args[@]+"${repo_args[@]}"} --json headRefName -q .headRefName)"
 if [[ "$url" == https://github.com/RocketChat/Rocket.Chat/pull/* ]]; then
   edit_title=0
 fi
-if [[ "$title" == *"$key"* || "$branch" == *"$key"* ]]; then
+if has_key "$title" || has_key "$branch"; then
   echo "PR title/branch already carry $key"
 elif [[ "$edit_title" == 0 ]]; then
-  echo "PR title unchanged (--no-title or core repo); the Development panel may not list it"
+  echo "PR title unchanged (--no-title or core repo)"
 else
   gh pr edit "$pr" ${repo_args[@]+"${repo_args[@]}"} --title "$title ($key)" >/dev/null
   echo "PR title -> $title ($key)"
+fi
+pr_body="$(gh pr view "$url" --json body -q .body)"
+if has_key "$pr_body"; then
+  echo "PR body already names $key"
+else
+  printf '%s\n' "$pr_body" | add_task_line | gh pr edit "$url" --body-file - >/dev/null
+  echo "PR body: added \"- Task: $key\""
 fi
 
 # 2. Status

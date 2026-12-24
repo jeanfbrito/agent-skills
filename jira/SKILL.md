@@ -193,14 +193,16 @@ commands: `~/Github/agent-skills/jira/references/jql-and-output.md`
 ## Link tickets to code (GitHub for Jira)
 
 The issue's Development panel lists a PR only when the GitHub for Jira app
-finds the key in the **branch name, PR title or a commit message when the
-PR is opened**. A remote link alone does not fill that panel.
+finds the key in the **branch name, PR title, PR body or a commit message**.
+The key in the body also works when you add it after the merge. A remote link
+alone does not fill that panel.
 
 - **From the start:** for code work, get the key first, then name the
-  branch with it (`fix/CORE-1234-short-desc`) and end the PR title with
-  `(CORE-1234)`. The squash-merge commit then carries the key too.
+  branch with it (`fix/CORE-1234-short-desc`), put `- Task: CORE-1234` in
+  the `## Related` section of the PR body, and end the PR title with
+  `(CORE-1234)`, except in `RocketChat/Rocket.Chat`. The squash-merge commit then carries the key too.
 - **After a PR exists**, run the helper. It appends `(KEY)` to the title
-  if it is missing, moves the issue to In Progress, adds the PR as a
+  and `- Task: KEY` to the body if they are missing, moves the issue to In Progress, adds the PR as a
   "fixed by" remote link, then polls the dev-status API and prints
   whether the panel shows the PR:
 
@@ -210,17 +212,16 @@ PR is opened**. A remote link alone does not fill that panel.
 
 `--no-title` keeps the PR title as it is. The helper always skips the
 title for `RocketChat/Rocket.Chat`: core PR titles must not carry Jira
-keys, so there the remote link is the only link.
+keys, so there the key goes in the body.
 
-A title edit on an open PR can leave the panel empty. For an existing PR,
-the merge commit is what links it, so do not report the panel as linked
-until the helper's poll says so.
+The app can take minutes, so do not report the panel as linked until the
+helper's poll says so.
 
 ## Simple writes run, complex writes ask
 
 **Simple writes run directly** when the user asks for the work. Report
 what you ran and the result. Do not ask in chat first. `jira-link-pr` is also
-simple: its title edit, move and link are what the user asked for.
+simple: its title and body edits, move and link are what the user asked for.
 These are simple writes:
 - Create one ticket, assigned to the user.
 - Move a ticket to another status.

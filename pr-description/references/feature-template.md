@@ -33,5 +33,6 @@ Keep private evidence manifests and workflow tools out of the public body.
 
 ## Related
 
+- Task: <bare Jira key, when there is one>
 <Public issues, source PRs, and companion PRs. Omit this section only when no related work exists.>
 ```
