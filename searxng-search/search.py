@@ -98,6 +98,8 @@ def render(data, limit, snippet):
 
 
 def main():
+    for stream in (sys.stdout, sys.stderr):  # a Windows pipe defaults to cp1252, which has no code for many result characters
+        stream.reconfigure(encoding="utf-8", errors="replace")
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     p.add_argument("query", help="search text; SearXNG bangs work, e.g. '!gh fastapi'")
     p.add_argument("-n", "--limit", type=int, default=10, help="results to print (default 10)")
