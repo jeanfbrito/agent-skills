@@ -2,7 +2,7 @@
 """Search the web through a self-hosted SearXNG instance (JSON API, stdlib only).
 
 Instance URL order: --url, then $SEARXNG_URL, then `url:` in local-config.yml
-next to this script.
+next to this script, then DEFAULT_URL (the instance on the owner's LAN).
 """
 import argparse
 import json
@@ -13,6 +13,7 @@ import urllib.parse
 import urllib.request
 
 CONFIG = os.path.join(os.path.dirname(os.path.realpath(__file__)), "local-config.yml")
+DEFAULT_URL = "http://192.168.13.35:8888"
 TIME_RANGES = ("day", "week", "month", "year")
 
 
@@ -29,10 +30,7 @@ def instance_url(cli_url):
                     return value.strip().strip("'\"")
     except FileNotFoundError:
         pass
-    sys.exit(
-        "error: no SearXNG URL. Set SEARXNG_URL, pass --url, or write\n"
-        f"  url: http://<host>:<port>\nto {CONFIG}"
-    )
+    return DEFAULT_URL
 
 
 def search(base, args):
@@ -56,7 +54,11 @@ def search(base, args):
         hint = " (is 'json' listed in search.formats in settings.yml?)" if exc.code == 403 else ""
         sys.exit(f"error: HTTP {exc.code} from {base}{hint}")
     except (urllib.error.URLError, TimeoutError) as exc:
-        sys.exit(f"error: cannot reach {base}: {getattr(exc, 'reason', exc)}")
+        sys.exit(
+            f"error: cannot reach {base}: {getattr(exc, 'reason', exc)}\n"
+            f"For another instance, set SEARXNG_URL, pass --url, or write\n"
+            f"  url: http://<host>:<port>\nto {CONFIG}"
+        )
 
 
 def trim(text, size):

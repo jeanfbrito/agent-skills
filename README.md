@@ -65,7 +65,7 @@ procedure.
 | [benchmark-checklist](benchmark-checklist/SKILL.md) | Checks a performance number before you report it or act on it. | |
 | [prove-test-fails](prove-test-fails/SKILL.md) | Removes a fix for one test run to show that its test fails, then writes the file back and checks the bytes. | `prove.py` (Python standard library). |
 | [proxmox-lxc-service](proxmox-lxc-service/SKILL.md) | Deploys native LXC services with persistent data, address planning, and recovery checks. Includes read-only inventory and access-policy checks. | Reuses `opnsense` for router changes. Uses `shared/tone.md`. |
-| [searxng-search](searxng-search/SKILL.md) | Searches the web through your self-hosted SearXNG instance and prints numbered results for the agent to read and cite. | `search.py` (stdlib only). Instance URL in `local-config.yml` or `SEARXNG_URL`. |
+| [searxng-search](searxng-search/SKILL.md) | Searches the web through your self-hosted SearXNG instance and prints numbered results for the agent to read and cite. | `search.py` (stdlib only). Defaults to the instance on the owner's LAN. For another one, set `local-config.yml` or `SEARXNG_URL`. |
 
 ### Design and game development
 

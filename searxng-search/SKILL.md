@@ -15,15 +15,16 @@ The helper finds the instance URL in this order:
 1. The `--url` argument.
 2. The `SEARXNG_URL` environment variable.
 3. The `url:` line in `~/Github/agent-skills/searxng-search/local-config.yml`.
+4. The default in `search.py`: `http://192.168.13.35:8888`.
+
+On the owner's LAN, the default works with no setup.
+For another instance, set one of the first three.
 
 Git ignores `local-config.yml`. The file has one line:
 
 ```yaml
 url: http://<host>:<port>
 ```
-
-If you set no URL, the helper stops and shows this instruction.
-Ask the user for the URL. Do not guess an address.
 
 The instance must allow the JSON format.
 `settings.yml` must list `json` under `search.formats`.
@@ -84,8 +85,7 @@ Report an unresponsive engine only when the result set is empty or thin.
 
 | Message | Cause | Action |
 | --- | --- | --- |
-| `no SearXNG URL` | The setup has no URL. | Ask the user for the URL. Write it to `local-config.yml`. |
-| `cannot reach` | The instance is down, or the network is not the LAN. | Tell the user. Use the built-in WebSearch if the user agrees. |
+| `cannot reach` | The instance is down, or the network is not the LAN. | Tell the user. Use the built-in WebSearch if the user agrees. For another instance, ask for its URL and write it to `local-config.yml`. |
 | `HTTP 403` | The JSON format is off. | Tell the user to add `json` to `search.formats`. |
 | `HTTP 429` | The bot limiter blocked the client. | Tell the user. The limiter setting belongs to the instance owner. |
 | `No results.` | No engine found a match. | Change the query, or remove `-c`, `-t` or `-e`. |
