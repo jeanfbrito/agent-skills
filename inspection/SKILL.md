@@ -64,7 +64,8 @@ Your final message: the number of findings in each group, nothing more.
 ## Act on the decisions
 
 - `fix`: do the procedure of `~/Github/agent-skills/fix-audit/SKILL.md` for these rows, on a work branch.
-  If the current branch is the default branch, ask the user for a branch name first.
+  If the current branch is the default branch, create `fix/inspection-findings` from a fetched
+  `origin/<base>` and say so. Do not ask for a branch name or for permission to make local commits.
 - `ticket`: use the `jira` skill, and obey its rules for drafts, project and assignee. One ticket for each row,
   or one for each group of rows with one cause. Put the case and the fix of the row in the ticket.
 - `drop`: nothing more.
