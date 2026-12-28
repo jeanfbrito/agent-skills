@@ -13,18 +13,39 @@ For Orca command syntax, `orca <command> --help` is the authority. This skill gi
 
 ## 1. Find the run
 
-1. Read `~/.config/orquestra/board.json`. Each entry gives the project, the Orca environment (`orca`), the SSH
-   arguments (`ssh`), the plans folder and the kanban folder on that machine.
-2. Find the coordinator terminal:
-   `orca terminal list --environment <env>`. The coordinator has the title `Coordinator` or `Coordenador`, and
-   its working folder is the project root. Keep its handle in a variable, for example `C=term_...`.
+The tool is `scripts/guard.py` in the folder of this skill (`guard.py --help` lists the commands). It works from any
+folder, for each project of each paired Orca server. Windows servers only for now.
+
+1. Run `guard.py`. It lists each project, its folder and its coordinator terminal. Then run `guard.py <project>`.
+   For the `orca` commands below, keep the coordinator's handle in a variable (`C=term_...`).
+2. Run `guard.py <project> rules` and read all of it. The settings of a project are in its own folder on the server, not
+   on this computer:
+
+   | What | Where in the project folder |
+   | --- | --- |
+   | The user's decisions, with dates | `.claude/rules/limits.md` (`.claude/limits.md` in an older project) |
+   | Workspaces, checks, agents, machine limits, what only the user can do | `.localdev/workflow/orquestra.md` |
+   | Cards | `.localdev/kanban/backlog/tasks` |
+   | Plans and progress | `.localdev/workflow/plans` |
+
+   A new decision of the user goes into the limits file there, through the coordinator.
 3. Find the Run ID: `orca orchestration run-list --environment <env> --full --json`. The objective text
    of a run does not always name the project. The run is the one that the coordinator's messages go to
    (`orca orchestration inbox --environment <env> --terminal run:<id> --limit 3`).
 4. If there is a health watch terminal (title `health watch`), keep its handle too.
 
-A handle changes when Orca creates the terminal again. Find it again in each new session. Do not reuse a handle from
-memory without a `terminal list`.
+A handle changes when Orca creates the terminal again. `guard.py` looks it up each time. Do not reuse a handle from
+memory. When no terminal title starts with `Coord`, choose one from `orca terminal list` and give `--terminal <handle>`.
+
+### Add a server, or move a project to another one
+
+This computer knows only the servers: one entry each in `~/.config/orquestra/board.json`, with `machine`, `orca` (the name
+in `orca environment list`) and `ssh`. To add a server: install Orca there, pair it (`orca environment add`), connect once
+with `ssh` to accept its host key, and add the entry.
+
+To move a project: stop its run, copy the folder to the new server, and add it to Orca there (`orca repo add`). Git ignores
+`.localdev`, so a clone alone does not bring the profile, the plans and the cards: copy that folder too. Correct the paths
+and the `Machine` section in `orquestra.md`. Then `guard.py` shows the project on the new server.
 
 ## 2. Read the state
 
@@ -32,8 +53,9 @@ Use the cheapest source that answers the question:
 
 | Question | Source |
 | --- | --- |
-| Count of ready cards, what each agent does, cards that need the user | The board: `curl -s 'http://127.0.0.1:4777/board?p=<n>'` (Live view) and `...&v=board` (columns). `p` is the index in `board.json`. The `Waiting for you` column has each card's question in its note. |
-| What the coordinator does or plans now | `orca terminal read --environment <env> --terminal $C` |
+| Count of ready cards, what each agent does, cards that need the user | The board: `curl -s http://127.0.0.1:4777/board` (one page with every project; `/summary` gives the counts and the errors as JSON). The `Waiting for you` column has each card's question in its note. |
+| Cards of one project | `guard.py <project> cards`, `cards 30,53` (their notes), `cards blocked` |
+| What the coordinator does or plans now | `guard.py <project> coord` |
 | Workers and their state | `orca orchestration worker-list --environment <env> --run <id> --terminal-state active --limit 100 --full --json` |
 | Tasks | `orca orchestration task-list --environment <env> --run <id> --from $C --full --json` |
 | Recent worker reports | `orca orchestration inbox --environment <env> --terminal run:<id> --limit 10` (add `--full` for whole bodies) |
@@ -65,20 +87,20 @@ The coordinator acts on each message. A wrong message costs worker hours. Before
 Type the message into the coordinator's prompt. It arrives as a user turn:
 
 ```bash
-orca terminal send --environment <env> --terminal $C --enter --wait-submit 15 --text 'Night guard. <message>'
+guard.py <project> coord '<message>'
 ```
 
-- Start each message with `Night guard.` so that the coordinator knows that it comes from the guard and carries
-  the user's words.
+- The tool puts `Night guard.` before the message, so that the coordinator knows that it comes from the guard and carries
+  the user's words. It waits until the coordinator is idle, then prints the screen.
 - Write the message as numbered orders in simple English (asd-ste100 strict mode). Give the decision, the cards it
   covers and what stays the same. Say what to record (for example "add this rule to the limits file").
-- For a long message, write it to a file in the scratchpad and send `--text "$(cat <file>)"`.
+- For a long message, write it to a file in the scratchpad and send `"$(cat <file>)"`.
 - Do not use `orca orchestration send` from this Mac. It needs a sender terminal on the remote machine
   (`no_active_sender_terminal`), and `--from` with the coordinator's handle would act on its own mailbox.
 - Check the delivery. If the result says `input_accepted` without `turn_started`, send the same command again with
-  `--retry-request <id> --wait-submit 60`. The same request ID observes the prompt and does not send it again.
+  `--retry-request <id> --wait-submit 60` (`orca terminal send`). The same request ID observes the prompt and does not send it again.
 - Then read the coordinator's terminal and check that its answer matches the order. If it reads the message
-  differently, send a correction at once, starting with `Night guard. Correction to my last message, item N:`.
+  differently, send a correction at once, starting with `Correction to my last message, item N:`.
 - "OK" from the coordinator is not proof that a rule is live. Check the rule where it acts, and report it as
   unverified until you see it there:
   - A rule for workers: find it in the next brief (`orca orchestration brief --environment <env> --dispatch <id>`).
