@@ -25,7 +25,7 @@ folder, for each project of each paired Orca server. Windows servers only for no
    | --- | --- |
    | The user's decisions, with dates | `.claude/rules/limits.md` (`.claude/limits.md` in an older project) |
    | Workspaces, checks, agents, machine limits, what only the user can do | `.localdev/workflow/orquestra.md` |
-   | Cards | `.localdev/kanban/backlog/tasks` |
+   | Cards | `.localdev/kanban/backlog/tasks`. A project with no cards names its task file in the profile: `Task list: <path>` |
    | Plans and progress | `.localdev/workflow/plans` |
 
    A new decision of the user goes into the limits file there, through the coordinator.
@@ -40,8 +40,26 @@ memory. When no terminal title starts with `Coord`, choose one from `orca termin
 ### Add a server, or move a project to another one
 
 This computer knows only the servers: one entry each in `~/.config/orquestra/board.json`, with `machine`, `orca` (the name
-in `orca environment list`) and `ssh`. To add a server: install Orca there, pair it (`orca environment add`), connect once
-with `ssh` to accept its host key, and add the entry.
+in `orca environment list`) and `ssh`. To add a Windows server, after the user agrees to the install:
+
+1. Give the PC a fixed address in the router. The server listens on one address, and a new address stops it.
+2. Connect once with `ssh` to accept its host key. Then run the setup there. It installs the given Orca version, a logon task and a
+   firewall rule for the local network. It changes nothing when a server already runs.
+
+   ```bash
+   scp scripts/orca-server-setup.ps1 <user@host>:
+   ssh <user@host> 'powershell -NoProfile -ExecutionPolicy Bypass -File orca-server-setup.ps1 -Address <ip> -Version <x.y.z>'
+   ```
+
+   At its first start, Orca adds its hooks and its status line to `~/.claude/settings.json` of that PC. Tell the user.
+3. Pair this computer. The code gives access to the PC, so do not print it or save it:
+
+   ```bash
+   code=$(ssh <user@host> 'powershell -NoProfile -Command "(& $env:LOCALAPPDATA\Programs\orca\resources\bin\orca.exe pair --address <ip> --json | Out-String | ConvertFrom-Json).result.pairingUrl"' | tr -d '\r')
+   orca environment add --name <name> --pairing-code "$code" >/dev/null; unset code
+   ```
+4. Add the entry to `board.json`, and each project with `orca repo add --environment <name> --path <folder there>`.
+5. Prove it: `guard.py` lists the project, and a test terminal there runs `claude --version`.
 
 To move a project: stop its run, copy the folder to the new server, and add it to Orca there (`orca repo add`). Git ignores
 `.localdev`, so a clone alone does not bring the profile, the plans and the cards: copy that folder too. Correct the paths
@@ -54,7 +72,7 @@ Use the cheapest source that answers the question:
 | Question | Source |
 | --- | --- |
 | Count of ready cards, what each agent does, cards that need the user | The board: `curl -s http://127.0.0.1:4777/board` (one page with every project; `/summary` gives the counts and the errors as JSON). The `Waiting for you` column has each card's question in its note. |
-| Cards of one project | `guard.py <project> cards`, `cards 30,53` (their notes), `cards blocked` |
+| Cards of one project | `guard.py <project> cards`, `cards 30,53` (their notes), `cards blocked`. For a task file: the open rows, `cards 4.29`, or a state such as `cards ready` |
 | What the coordinator does or plans now | `guard.py <project> coord` |
 | Workers and their state | `orca orchestration worker-list --environment <env> --run <id> --terminal-state active --limit 100 --full --json` |
 | Tasks | `orca orchestration task-list --environment <env> --run <id> --from $C --full --json` |
