@@ -8,6 +8,8 @@
                                            With no cards: the rows of the file that the profile names (`Task list: <path>`)
   guard.py <project> coord                 the coordinator's screen
   guard.py <project> coord "message"       send "Night guard. message", wait until it is idle, print the screen
+  guard.py <project> connect [<task file>] make the cards of the board from the project's own task file, and load the Orca text only
+                                           inside Orca. The project works without Orca as before. `connect remove` takes the hooks away
   guard.py <project> ps '<PowerShell>'     one command in the project folder
   guard.py test                            self-check, no network
 
@@ -73,7 +75,7 @@ def machines():
 
 
 def norm(path):
-    return (path or '').replace('\\', '/').rstrip('/').lower()
+    return norm_slash(path or '').lower()
 
 
 def projects(ms):
@@ -177,6 +179,23 @@ def coord(p, terminal, text):
     print('\n'.join(line for line in tail if line.strip(' ─')))
 
 
+def connect(p, what):
+    src = os.path.join(os.path.dirname(os.path.realpath(__file__)), '..', 'connect')
+    run = "python -I '.localdev/kanban/cards.py' "
+    if what != 'remove':
+        ps(p, "New-Item -ItemType Directory -Force '.localdev/kanban' | Out-Null; exit 0")
+        files = [os.path.join(src, f) for f in ('cards.py', 'orca.md')]
+        r = subprocess.run(['scp', '-q', '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=8', *p['ssh'][:-1], *files,
+                            f"{p['ssh'][-1]}:{norm_slash(p['root'])}/.localdev/kanban/"], capture_output=True, text=True, stdin=subprocess.DEVNULL)
+        if r.returncode:
+            fail(f"copy failed: {r.stderr.strip()[:300]}")
+    print(ps(p, f"{run}{'remove' if what == 'remove' else 'install' + (f' --tasks {quote(what)}' if what else '')} 2>&1 | % {{ \"$_\" }}; exit $LASTEXITCODE"), end='')
+
+
+def norm_slash(path):
+    return path.replace('\\', '/').rstrip('/')
+
+
 def test():
     a, b = dict(handle='t1', title='Coordenador', worktreePath='C:\\Dev\\One'), dict(handle='t2', title='Coordinator', worktreePath='D:/two')
     assert coordinator([a, b], 'D:/two') == 't2' and coordinator([a, b], 'c:/dev/one/') == 't1'  # two projects, one server
@@ -221,6 +240,8 @@ def main(a):
         rules(p)
     elif cmd == 'cards':
         cards(p, rest)
+    elif cmd == 'connect':
+        connect(p, rest)
     elif cmd == 'coord':
         coord(p, terminal, rest)
     elif cmd == 'ps' and rest:

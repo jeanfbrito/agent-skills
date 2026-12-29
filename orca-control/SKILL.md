@@ -37,6 +37,21 @@ folder, for each project of each paired Orca server. Windows servers only for no
 A handle changes when Orca creates the terminal again. `guard.py` looks it up each time. Do not reuse a handle from
 memory. When no terminal title starts with `Coord`, choose one from `orca terminal list` and give `--terminal <handle>`.
 
+### Connect a project that has its own task file
+
+A project works on its own, and Orca is an addition for the times when the user wants it. Connect it when it keeps its tasks in a Markdown
+table (a State or Status column, the number in the first column) and has no cards:
+
+1. `guard.py <project> connect docs/TASKS.md`. It copies `connect/cards.py` and `connect/orca.md` to `.localdev/kanban/` there, makes one card for
+   each open task, and adds a SessionStart hook to `.claude/settings.local.json` and two git hooks. Git does not see any of it.
+2. If it refuses a word of the State column, add the word to `states` in `.localdev/kanban/cards.json` there, and run it again. The keys are in
+   `connect/cards.py --help`.
+3. Look at the board: the count of cards is the count of open tasks. The Orca text loads from the next session or `/clear` in the Orca terminal.
+
+The task file stays the only list: the cards are made from it at each commit. `orca.md` tells the coordinator how to show the step of a
+running task. Outside Orca (`ORCA_TERMINAL_HANDLE` is not set) that text does not load. `connect remove` takes the hooks away. A project with
+cards of its own needs no connection, and the tool refuses it.
+
 ### Add a server, or move a project to another one
 
 This computer knows only the servers: one entry each in `~/.config/orquestra/board.json`, with `machine`, `orca` (the name
@@ -161,7 +176,8 @@ Say what you did not read.
   labelled as yours.
 - Do not stop, start or release workers yourself. Ask the coordinator to do it. Exception: a helper terminal that
   you created.
-- Do not edit files in the project on the remote machine. The coordinator and its workers own them.
+- Do not edit files in the project on the remote machine. The coordinator and its workers own them. Exception: `connect`, which writes only
+  files that git ignores, after the user asks for it.
 - When the user decides a fix, have it made at once. Make it where it acts: the skill copy, the health watch, the
   project tool (through the coordinator). Then check it there. Do not pass the decision on as text only and let the run keep the
   old behavior.
