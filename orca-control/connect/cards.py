@@ -14,6 +14,7 @@ The task file holds Markdown tables with a State or Status column. The first col
 cards.json next to this file, each key optional:
   {"tasks": "docs/TASKS.md", "name": "my project", "prefix": "task",
    "states": {"ok?": "Waiting for you"},          more words of the State column: "To do", "Waiting for you", "Running" or "Done"
+   "done": "docs/TASKS_DONE.md",                 a second file, when the project moves its finished rows there
    "waits": "<regex>", "later": "<regex>"}       a note that matches puts an open task in "Waiting for you", or keeps it in "To do"
 """
 import argparse
@@ -119,7 +120,13 @@ def tasks_file(home, cfg):
 
 def read_rows(home, cfg):
     with open(tasks_file(home, cfg), encoding='utf-8-sig') as f:
-        return rows(f.read(), cfg)
+        out = rows(f.read(), cfg)
+    path = cfg.get('done') and os.path.join(home, '..', '..', cfg['done'])
+    if path and os.path.exists(path):
+        with open(path, encoding='utf-8-sig') as f:
+            have = {r['key'] for r in out}
+            out += [r for r in rows(f.read(), cfg) if r['key'] not in have]
+    return out
 
 
 def sync(home):
@@ -308,6 +315,11 @@ def test():
         w('| AB-12 | plain | S | Open | n |', head='| Id | Title | Size | Status | Notes |')
         main(['sync'], home)
         assert list(cards()) == ['ms-12'], cards()  # the other row is gone, its card too
+        put(os.path.join(d, 'D.md'), '| Id | Title | State |\n| --- | --- | --- |\n| 12 | plain | done |\n| 7 | old | done |\n')
+        put(os.path.join(home, 'cards.json'), json.dumps({**load(home, 'cards.json'), 'done': 'D.md'}))
+        w('| 13 | next | S | Open | n |', head='| Id | Title | Size | Status | Notes |')
+        main(['sync'], home)
+        assert sorted(cards()) == ['ms-12', 'ms-13'] and 'status: Done' in cards()['ms-12']  # moved to the done file: the card stays
         main(['remove'], home)
         assert 'hooks' not in load(d, '.claude/settings.local.json') and not os.path.exists(os.path.join(d, '.git', 'hooks', 'post-commit'))
         put(os.path.join(folder, 'ut-1 - own.md'), '---\nid: UT-1\n---\n')
