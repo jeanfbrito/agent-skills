@@ -5,8 +5,10 @@ there, from an administrator session (an SSH session of an administrator is one)
   powershell -NoProfile -ExecutionPolicy Bypass -File orca-server-setup.ps1 -Address <IPv4 of this PC> -Version <x.y.z>
 
 -Version is the version of the other Orca computers (`orca --version`). It installs Orca, writes serve.cmd, adds the logon
-task `OrcaServer` and a firewall rule for the local subnet on private networks, and starts the server. It changes nothing
-when a server already listens on the port. It prints no pairing code.
+task `OrcaServer` and a firewall rule for the local subnet on private networks, and starts the server. When a server already
+listens on the port, it only makes the desktop icon "Orca (<PC> server)" again. The user opens Orca there with that icon: the
+normal Orca icon says that Orca is already open, because the server holds the profile. The icon holds a pairing code of this PC,
+and the script does not print it.
 #>
 param(
   [Parameter(Mandatory)][string]$Address,
@@ -15,12 +17,23 @@ param(
 )
 $ErrorActionPreference = 'Stop'; $ProgressPreference = 'SilentlyContinue'
 
-if (Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction SilentlyContinue) { "a server already listens on port ${Port}: nothing changed"; exit 0 }
+$exe = "$env:LOCALAPPDATA\Programs\orca\resources\bin\orca.exe"
+function Add-Icon {
+  $r = & $exe pair --address $Address --json | Out-String | ConvertFrom-Json
+  $url = if ($r.webClientUrl) { $r.webClientUrl } else { $r.result.webClientUrl }
+  $edge = "${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe"
+  if (-not $url -or -not (Test-Path -LiteralPath $edge)) { 'WARNING: no desktop icon made (no web address from Orca, or no Edge)'; return }
+  $s = (New-Object -ComObject WScript.Shell).CreateShortcut((Join-Path ([Environment]::GetFolderPath('Desktop')) "Orca ($env:COMPUTERNAME server).lnk"))
+  $s.TargetPath = $edge; $s.Arguments = "--user-data-dir=`"$env:LOCALAPPDATA\OrcaWebClient`" --app=`"$url`""
+  $s.IconLocation = "$env:LOCALAPPDATA\Programs\orca\Orca.exe,0"; $s.Save()
+  "desktop icon: Orca ($env:COMPUTERNAME server)"
+}
+
+if (Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction SilentlyContinue) { "a server already listens on port ${Port}: only the icon is new"; Add-Icon; exit 0 }
 if (-not (Get-NetIPAddress -IPAddress $Address -ErrorAction SilentlyContinue)) { "$Address is not an address of this PC: nothing changed"; exit 1 }
 $admin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
 if (-not $admin) { 'run it from an administrator session: the firewall rule needs it. Nothing changed'; exit 1 }
 
-$exe = "$env:LOCALAPPDATA\Programs\orca\resources\bin\orca.exe"
 if (Test-Path -LiteralPath $exe) { "Orca is installed: $(& $exe --version)" } else {
   [Net.ServicePointManager]::SecurityProtocol = 'Tls12'
   $name = if ($env:PROCESSOR_ARCHITECTURE -eq 'ARM64') { 'orca-windows-setup-arm64.exe' } else { 'orca-windows-setup.exe' }
@@ -56,8 +69,8 @@ Get-NetConnectionProfile | Where-Object { $_.NetworkCategory -eq 'Public' } | Fo
 
 # The task runs in the desktop session of the user: with nobody logged on, it starts at the next logon.
 Start-ScheduledTask -TaskName 'OrcaServer'
-foreach ($i in 1..40) {
+foreach ($i in 1..120) {  # the first start can take more than 40 s
   Start-Sleep 1
-  if (Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction SilentlyContinue) { "the Orca server listens on ${Address}:$Port"; exit 0 }
+  if (Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction SilentlyContinue) { "the Orca server listens on ${Address}:$Port"; Add-Icon; exit 0 }
 }
-"no server on port $Port after 40 s: read $dir\serve.log"; exit 1
+"no server on port $Port after 120 s: read $dir\serve.log"; exit 1

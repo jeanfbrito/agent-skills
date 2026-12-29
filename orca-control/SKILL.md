@@ -66,6 +66,8 @@ in `orca environment list`) and `ssh`. To add a Windows server, after the user a
    ssh <user@host> 'powershell -NoProfile -ExecutionPolicy Bypass -File orca-server-setup.ps1 -Address <ip> -Version <x.y.z>'
    ```
 
+   The setup puts the icon "Orca (<PC> server)" on the desktop there. Tell the user to open Orca with it: the normal icon says that Orca is
+   already open. A program that you install over SSH is not on the PATH of windows that the user opens until the next logon there.
    At its first start, Orca adds its hooks and its status line to `~/.claude/settings.json` of that PC. Tell the user.
 3. Pair this computer. The code gives access to the PC, so do not print it or save it:
 
