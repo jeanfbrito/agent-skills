@@ -4,7 +4,8 @@
   guard.py                                 every project of every machine, and whether a coordinator runs
   guard.py <project>                       its folder, coordinator, branch, card count, and the settings files it has
   guard.py <project> rules                 the text of its limits file and its run profile: read them first
-  guard.py <project> cards [30,53|blocked] count per status and open cards; the notes of some cards; the blocked ones
+  guard.py <project> cards [30,53|blocked] count per status and open cards; the notes of some cards; the blocked ones.
+                                           With no cards: the rows of the file that the profile names (`Task list: <path>`)
   guard.py <project> coord                 the coordinator's screen
   guard.py <project> coord "message"       send "Night guard. message", wait until it is idle, print the screen
   guard.py <project> ps '<PowerShell>'     one command in the project folder
@@ -20,6 +21,7 @@ copy the folder with its .localdev, and add it to Orca there (`orca repo add`).
 """
 # shortcut: Windows hosts only (PowerShell over SSH), add a sh variant when a project runs on Linux
 import base64
+import collections
 import concurrent.futures
 import json
 import os
@@ -31,7 +33,12 @@ CONFIG = os.environ.get('BOARD_DATA') or os.path.expanduser('~/.config/orquestra
 OLD = dict(maquina='machine')  # the board reads the Portuguese key too
 RULES = '.claude/rules/limits.md', '.claude/limits.md', '.localdev/workflow/orquestra.md'
 HAS = 'CLAUDE.md', 'AGENTS.md', *RULES, '.localdev/workflow/plans', '.localdev/kanban/backlog/tasks', '.localdev/awesomeness'
-CARDS = r'''$k='.localdev\kanban\backlog\tasks'; if(-not(Test-Path $k)){'no cards: '+$k+' does not exist';exit}
+TASK_FILE = '=== task list '
+CARDS = r'''$k='.localdev\kanban\backlog\tasks'; if(-not(Test-Path $k)){$f='.localdev\workflow\orquestra.md'
+ $l=if(Test-Path $f){Get-Content $f -Encoding UTF8|Select-String '^\W*Task list:\W*([^`\s]+)'|select -First 1}
+ if(-not $l){'no cards: '+$k+' does not exist, and '+$f+' has no "Task list: <path>" line';exit}
+ $p=$l.Matches.Groups[1].Value; if(-not(Test-Path -LiteralPath $p)){'no cards: the task list '+$p+' does not exist';exit}
+ '=== task list '+$p; Get-Content -LiteralPath $p -Encoding UTF8; exit}
 $want=@(WANT); $c=Get-ChildItem $k -File -Filter *.md|%{$t=@(Get-Content -LiteralPath $_.FullName -Encoding UTF8)
  $s="$(($t|Select-String '^status: *(.*)'|select -First 1).Matches.Groups[1].Value)"
  [pscustomobject]@{Id=($_.Name -replace '^[A-Za-z]+-([0-9a-z.]+) .*','$1');Status=$s;Name=$_.BaseName;Text=$t}}
@@ -124,9 +131,32 @@ def rules(p):
              "if(-not $n){'no limits file and no run profile in this project'};exit 0"), end='')
 
 
+def task_rows(text, want):
+    """The rows of the tables with a State or Status column: open rows cut to one line, or whole rows by number or state."""
+    rows, col = [], None
+    for line in text.splitlines():
+        cells = [c.strip() for c in line.strip().strip('|').split('|')] if line.lstrip().startswith('|') else []
+        head = [i for i, c in enumerate(cells) if c.lower() in ('state', 'status')]
+        if not cells or head:
+            col = head[0] if head else None
+        elif col is not None and len(cells) > col and cells[col].strip('-: '):
+            rows.append((cells[0], cells[col].strip('`*'), line.strip()))
+    if not rows:
+        return 'no table with a State or Status column'
+    if want:
+        want = [w.lower() for w in want]
+        return '\n'.join(r[2] for r in rows if r[0].lower() in want or r[1].lower() in want) or 'no row with that number or state'
+    count = collections.Counter(r[1] for r in rows)
+    return '\n'.join([f'{n:4} {s}' for s, n in count.most_common()] + [''] + [r[2][:200] for r in rows if r[1].lower() != 'done'])
+
+
 def cards(p, want):
-    ids = [w for w in re.split(r'[,\s]+', want) if w]
-    print(ps(p, CARDS.replace('WANT', ','.join(quote(i.lstrip('-')) for i in ids)) + '\nexit 0'), end='')
+    ids = [w.lstrip('-') for w in re.split(r'[,\s]+', want) if w]
+    out = ps(p, CARDS.replace('WANT', ','.join(quote(i) for i in ids)) + '\nexit 0')
+    if out.startswith(TASK_FILE):
+        name, _, text = out.partition('\n')
+        out = f'{name}\n{task_rows(text, ids)}\n'
+    print(out, end='')
 
 
 def coord(p, terminal, text):
@@ -160,6 +190,11 @@ def test():
         except SystemExit as e:
             assert text in str(e), e
     assert quote("D:/it's") == "'D:/it''s'"
+    table = '| Number | Task | State | Note |\n| --- | :-: | --- | --- |\n| 1.1 | walk | done | |\n| 1.2 | run | `ready` | a \\| b |\n| 1.3 | fly | ok? | x |\n'
+    other = '\n| Key | Value |\n| --- | --- |\n| 1.2 | no task |\n'
+    assert task_rows(table + other, []).split('\n\n')[1].splitlines() == ['| 1.2 | run | `ready` | a \\| b |', '| 1.3 | fly | ok? | x |']
+    assert task_rows(table + other, ['1.2']).startswith('| 1.2 | run') and '\n' not in task_rows(table + other, ['1.2'])
+    assert task_rows(table, ['OK?']) == '| 1.3 | fly | ok? | x |' and 'no row' in task_rows(table, ['9']) and 'no table' in task_rows(other, [])
     print('ok')
 
 

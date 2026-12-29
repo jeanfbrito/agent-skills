@@ -9,6 +9,10 @@ git ignores it. It holds only what differs from the skill. The repository rules 
 ## Workspaces
 How to make a lane, where it goes, how to merge it. Commands that fail here.
 
+## Task list
+Only when the project keeps its tasks in a file and not on the board. One line, `Task list: docs/TASKS.md`: a Markdown
+file with tables that have a State or Status column. `guard.py <project> cards` of the orca-control skill reads it.
+
 ## Checks
 Fast check for each kind of change. Full check, and when it runs.
 The command that runs only the tests a change reaches, and the one that runs the full suite. Copy both into every
