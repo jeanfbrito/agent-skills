@@ -231,6 +231,7 @@ def install(home, tasks):
     put(os.path.join(home, 'cards.json'), json.dumps(cfg, indent=1, ensure_ascii=False))
     sync(home)  # it refuses before a hook is made
     hooks(home, True)
+    put(os.path.join(os.path.dirname(os.path.abspath(home)), 'Quadro.orquestra'), 'Orca opens this file with the board plugin.\n')  # the plugin opens this fixed name
     print('connected: the Orca text loads only inside an Orca terminal, from the next session or /clear')
 
 
@@ -289,6 +290,7 @@ def test():
         put(os.path.join(d, '.claude', 'settings.local.json'), '{"permissions": {"allow": ["x"]}}')
         w(row('8.1', 'done', ''), row('8.2', 'ready', 'n'), row('8.21', 'ready', 'Not before the user says so.'), row('8.3', 'ok?', 'n'), row('8.4', 'ok?', 'Not now'))
         main(['install', '--tasks', 'T.md'], home)
+        assert os.path.exists(os.path.join(d, '.localdev', 'Quadro.orquestra'))
         c = cards()
         assert sorted(c) == ['ms-802', 'ms-803', 'ms-804', 'ms-821'] and "title: '8.2 It''s a | b'" in c['ms-802'], c
         assert [c[f'ms-8{k}'].split('status: ')[1].split('\n')[0] for k in ('02', '21', '03', '04')] == ['To do', 'Waiting for you', 'Waiting for you', 'To do']
