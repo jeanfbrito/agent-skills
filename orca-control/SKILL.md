@@ -82,6 +82,11 @@ To move a project: stop its run, copy the folder to the new server, and add it t
 `.localdev`, so a clone alone does not bring the profile, the plans and the cards: copy that folder too. Correct the paths
 and the `Machine` section in `orquestra.md`. Then `guard.py` shows the project on the new server.
 
+### Use a second machine for the heavy work
+
+When the agents wait for builds or test batches, another PC can run them: [second-machine.md](second-machine.md) has the setup, the rules for the
+agents, and `pause`, `status` and `resume` for the owner of that PC. When the user wants the PC back, pause it, wait for "0 running", and say so.
+
 ## 2. Read the state
 
 Use the cheapest source that answers the question:
