@@ -98,7 +98,8 @@ fi
 if [ -n "$AGENT" ]; then
   case "$AGENT" in
     grok) set -- grok --prompt-file "{prompt_file}" --cwd "{project}" --always-approve --output-format plain ;;
-    claude) set -- claude -p "{prompt}" --permission-mode bypassPermissions ;;
+    # No cloud connectors: they fill about 16K tokens of each run, and a cycle does not use them.
+    claude) set -- claude -p "{prompt}" --permission-mode bypassPermissions --settings '{"disableClaudeAiConnectors":true}' ;;
     codex) set -- codex exec --dangerously-bypass-approvals-and-sandbox -C "{project}" "{prompt}" ;;
     *) echo "drive.sh: no preset for --agent $AGENT. Use grok, claude or codex, or give the command after --" >&2; exit 2 ;;
   esac
