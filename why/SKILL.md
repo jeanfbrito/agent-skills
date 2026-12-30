@@ -57,7 +57,7 @@ nothing is a result.
 | Rocket.Chat | deliberation that never reached a doc | `rocket-cli` search_messages on the ticket key, symbol, or feature name |
 | Zoho Desk | the customer report behind a defensive fix | ticket lookup by SUP key or customer symptom, when the connector is enabled |
 | Session memory | what earlier sessions learned | ai-memory retrieval (`memory_query`), the project's auto-memory, the wiki folder |
-| Upstream source | the server or library behavior the code reacts to | GitNexus over the indexed repo, plus the library's source at its pinned version |
+| Upstream source | the server or library behavior the code reacts to | the library's source at its pinned version |
 
 Run the source queries yourself for a narrow target. For a broad history
 question, dispatch one read-only agent per source in a single message. Give

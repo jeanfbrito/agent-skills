@@ -107,7 +107,7 @@ class IndexTest(unittest.TestCase):
         if not WINDOWS:
             self.agent.symlink_to("/bin/sh")
 
-    def journal(self, setup=""):
+    def journal(self, setup="- GitNexus: on\n"):
         (self.repo / "docs/awesomeness-loop.md").write_text(JOURNAL.format(setup=setup))
 
     def git(self, *args):
@@ -152,6 +152,13 @@ class IndexTest(unittest.TestCase):
         self.assertIn("needs a GitNexus index", r.stdout)
         self.assertFalse((self.repo / ".localdev/awesomeness/lock").exists())
         self.assertIn("INDEX: REQUIRED", self.state("brief", **NO_GITNEXUS).stdout)
+
+    def test_the_index_is_off_by_default(self):
+        self.journal("")
+        r = self.lock()
+        self.assertEqual(r.returncode, 0, r.stdout)
+        self.assertEqual(self.analyses(), 0)  # the CLI is there, and the loop does not call it
+        self.assertIn("INDEX: off (the default)", self.state("brief").stdout)
 
     def test_a_setup_line_with_a_reason_runs_the_loop_with_no_index(self):
         self.journal("- GitNexus: none (no parser for this language)\n")

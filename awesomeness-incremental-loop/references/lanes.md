@@ -112,14 +112,15 @@ python3 ~/Github/agent-skills/awesomeness-incremental-loop/tools/lanes.py gate \
 
 ## GitNexus
 
-Each lane has its own GitNexus index, as each loop does (SKILL.md, Start step
-5). `state.py lock` brings it to HEAD at each cycle start, under the name
+GitNexus is off by default, and the gate then uses git only: it does not see
+files that call or import each other. So run the full tests after each merge.
+With `- GitNexus: on` in Setup, pass `--graph` to the gate. Each lane then has
+its own index (SKILL.md, Start step 5). `state.py lock` brings it to HEAD at each cycle start, under the name
 `<main checkout>@<lane worktree>`. The gate brings the index of each side's
 worktree to HEAD, then queries both. Each index has the new files of its own
 side, so the gate sees the coupling of new files too. The gate needs a
 worktree for each branch that it checks. When an index does not work, the
-gate exits 3: fix the index, then run the gate again. `--no-graph` is only
-for a loop with `- GitNexus: none` in its Setup.
+gate exits 3: fix the index, then run the gate again.
 
 ## Stop and retire
 

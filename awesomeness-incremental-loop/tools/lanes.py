@@ -22,7 +22,7 @@ parts that the lanes share (references/lanes.md):
       lanes/NAME/, remove its GitNexus index and registry entry, then remove
       the worktree (git worktree remove, never forced). Its branch keeps its
       journal. Refused while the lane has an open cycle or a lock.
-  lanes.py gate --project REPO --base REF --ref REF --against REF [...] [--no-graph]
+  lanes.py gate --project REPO --base REF --ref REF --against REF [...] [--graph]
       Before a merge: text conflicts (git merge-tree), files that both sides
       change, and files that call or import each other. For the last part, it
       brings the GitNexus index of each side's worktree to HEAD and queries
@@ -321,7 +321,7 @@ def gate(a):
             print(f"  SHARED {f}: both sides change it")
         coupled = []
         if a.no_graph:
-            print("  GRAPH: off (--no-graph)")
+            print("  GRAPH: off. Files that call or import each other are not checked")
         else:
             seen, coupled = coupling([trees[a.ref], trees[other]], mine, theirs)
             print(f"  GRAPH: the indexes of both sides have {len(seen)} of {len(mine | theirs)} changed files. "
@@ -356,7 +356,8 @@ def main():
     p.add_argument("--base", required=True, help="the branch that both sides started from")
     p.add_argument("--ref", required=True, help="the branch to merge")
     p.add_argument("--against", action="append", required=True, help="a branch of another lane (repeat)")
-    p.add_argument("--no-graph", action="store_true", help="git only, for a loop with '- GitNexus: none' in Setup")
+    p.add_argument("--graph", dest="no_graph", action="store_false", help="also query GitNexus, for a loop with '- GitNexus: on' in Setup")
+    p.add_argument("--no-graph", action="store_true", default=True, help="git only (the default)")
     a = ap.parse_args()
     return {"add": add, "arm": arm, "retire": retire, "gate": gate}[a.cmd](a)
 

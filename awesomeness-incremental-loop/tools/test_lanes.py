@@ -245,7 +245,7 @@ class LanesTest(unittest.TestCase):
 
     def graph_gate(self, ref="x", **env):
         files = json.dumps({"markdown": "| f.filePath |\n| --- |\n| src/p.txt |\n| src/q.txt |", "row_count": 2})
-        cmd = LANES + ["gate", "--project", str(self.parent), "--base", "awesomeness/day", "--ref", ref, "--against", "y"]
+        cmd = LANES + ["gate", "--project", str(self.parent), "--base", "awesomeness/day", "--ref", ref, "--against", "y", "--graph"]
         return subprocess.run(cmd, capture_output=True, text=True, env={**os.environ, "FAKE_GITNEXUS_FILES": files, **env})
 
     def test_gate_reads_a_graph_query_with_no_rows(self):

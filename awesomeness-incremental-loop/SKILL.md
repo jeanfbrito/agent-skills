@@ -118,12 +118,11 @@ the files that the loop changed.
    worktree and one PR for each task, the mode is `pr-per-task`. Write the
    mode in the journal's Setup section.
    Write a `--lanes N` argument there too, as `- Lanes: <N>, human`.
-   The loop needs a GitNexus index of its checkout. `S lock` refuses every
-   cycle when the `gitnexus` CLI is missing. Otherwise, it brings the index
-   to HEAD at each cycle start, and each `commit` note does the same for the
-   checkout of that commit. A linked worktree gets its own index, under
-   the name `<main checkout>@<worktree>`. For a project that GitNexus cannot
-   read, write `- GitNexus: none (<reason>)` in Setup.
+   GitNexus is off by default. With `- GitNexus: on` in Setup, `S lock` keeps
+   an index of the checkout at HEAD and refuses a cycle when the `gitnexus`
+   CLI is missing. Each `commit` note does the same for the checkout of that
+   commit. A linked worktree gets its own index, under the name
+   `<main checkout>@<worktree>`.
 6. **Run the loop in this session.** Print one line:
    `Awesomeness loop: [PROJECT] against [REFERENCE]. Next: [row]. Report: [path]. You are the brake.`
    Then this session is the **orchestrator** (`references/drivers.md`).
@@ -161,10 +160,10 @@ that decides nothing new).
    `references/helpers.md`. The orchestrator sets this cycle's goal with `S arm`
    before it starts the subagent. Run `S lock`. It knows your agent session.
    After a context compaction, it gives your session its lock back. It also takes
-   over the lock of a session that has ended. Exit 2 means that the machine
-   has no GitNexus. Exit 3 means that another live session holds the lock.
+   over the lock of a session that has ended. Exit 2 means that Setup
+   has `- GitNexus: on` and the machine has no GitNexus. Exit 3 means that another live session holds the lock.
    Exit 4 means paused. On 2, 3 or 4, print the line and end the run.
-   For each GitNexus call of the cycle, pass the `repo` that the brief's
+   With GitNexus on, for each GitNexus call of the cycle, pass the `repo` that the brief's
    `INDEX` line names. After a `commit` note, use the `repo` that the note
    prints: it indexed the checkout of that commit (in `pr-per-task` mode,
    the task worktree). A call with no `repo` reads the checkout that `lock`

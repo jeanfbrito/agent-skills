@@ -24,7 +24,7 @@ Usage:
       ack --drift <sha> "<why the check change is right>" clears a SENSE-DRIFT
       ack --decision <sha[,sha]> "no new decision: <why>" clears an UNRECORDED-DECISION
   state.py lock    [--project DIR] [--owner NAME] [--stale-min 90]
-      # Refused when gitnexus is missing and the journal Setup has no '- GitNexus: none (<reason>)'.
+      # Refused when gitnexus is missing and the journal Setup has '- GitNexus: on'.
       # After the lock, it brings the checkout's GitNexus index to HEAD (state.py index does only that).
       # The same agent session takes its own lock back (after a compaction).
       # A lock whose session has ended is taken over. Only another live session gets BUSY (exit 3).
@@ -762,9 +762,9 @@ def gitnexus_cmd():
 
 
 def index_optout(setup):
-    """The journal Setup line `- GitNexus: none (<reason>)`: the one way a loop runs with no index. "" when absent."""
+    """Why the loop runs with no GitNexus index, or "" when the journal Setup has `- GitNexus: on`. Off by default."""
     cell = setup.get("GitNexus", "")
-    return cell if norm(cell).startswith("none") else ""
+    return "" if norm(cell).startswith("on") else cell or "the default"
 
 
 def git_paths(project):
@@ -868,7 +868,7 @@ def index_brief(project, root, setup):
         return "", None
     if not gitnexus_cmd():
         return ("INDEX: REQUIRED. gitnexus is not installed, so state.py lock refuses every cycle. Install it "
-                "(npm i -g gitnexus), or write '- GitNexus: none (<reason>)' in the journal Setup."), None
+                "(npm i -g gitnexus), or remove '- GitNexus: on' from the journal Setup."), None
     top = paths[0]
     head, have = (git(top, "rev-parse", "HEAD") or "").strip(), indexed_commit(top)
     try:
@@ -1696,8 +1696,8 @@ def lock(a):
     setup = md_setup(open(jpath, encoding="utf-8").read()) if os.path.isfile(jpath) else {}
     optout = index_optout(setup)
     if not optout and not gitnexus_cmd() and git_paths(a.project):
-        print("REFUSED: the loop needs a GitNexus index, and gitnexus is not installed. Install it (npm i -g gitnexus), "
-              "or write '- GitNexus: none (<reason>)' in the journal Setup.")
+        print("REFUSED: this loop needs a GitNexus index (- GitNexus: on), and gitnexus is not installed. Install it (npm i -g gitnexus), "
+              "or remove '- GitNexus: on' from the journal Setup.")
         return 2
     token = os.urandom(4).hex()
     if not write_lock(path, {"owner": a.owner, "token": token, "started": now, "agent_pid": me}, new=not existed):

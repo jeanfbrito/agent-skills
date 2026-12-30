@@ -46,8 +46,8 @@ in order.
 Rules for each helper:
 
 - Its brief gives the absolute path of the cycle's worktree (in `pr-per-task`
-  mode, the task worktree) and the GitNexus `repo` from the brief's `INDEX`
-  line. It uses absolute paths only: the session's folder can be another lane.
+  mode, the task worktree) and, with GitNexus on, the `repo` from the brief's
+  `INDEX` line. It uses absolute paths only: the session's folder can be another lane.
 - The cycle owns the trail, the lock, the journal, the commits and the
   decision. A helper does not run `state.py`: it shares the agent pid
   of the cycle, so its `lock` call takes the lock of the cycle.

@@ -380,6 +380,8 @@ cycles). Each one now has a mechanism. The prose is for the judgment around it.
     - Mechanism: none yet. A candidate: `lock` prints "pick next" when it
       finds an armed goal.
 49. **The GitNexus index did not have the loop's code.**
+    - Since 2026-12-30, GitNexus is off by default. The rule and the mechanism
+      below apply to a loop with `- GitNexus: on` in Setup.
     - Sign: the only Electron index was the main checkout on `dev`. The loop
       worked on `awesomeness/2026-10-27` in a linked worktree, so the graph
       did not have its commits or the new files of its lanes. The gate then
